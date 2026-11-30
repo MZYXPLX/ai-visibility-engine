@@ -5,7 +5,8 @@
  * Request choices (see DECISIONS.md D24):
  *  - tool `{ type: "web_search" }` (the guide's choice for new integrations, not web_search_preview)
  *  - `user_location: { type: "approximate", country }`: without it the docs say location defaults to the US
- *  - tool_choice left at "auto": the model decides whether to search, like the consumer app
+ *  - tool_choice from OPENAI_SEARCH_MODE: "auto" (default; the model decides whether to search,
+ *    like the consumer app) or "required" (every question searches). D34.
  *  - store: false, so OpenAI does not keep the response for later retrieval
  *  - the question is sent as-is, with no system prompt, to stay close to what a buyer would type
  */
@@ -29,16 +30,31 @@ const FINAL_429_CODES = new Set([
   'organization_usage_limit_exceeded',
 ]);
 
-export function buildOpenAIRequest(model: string, question: string, opts: AskOptions) {
+/** `auto`: the model decides whether to search. `required`: it must call a tool (here, web_search). */
+export type OpenAISearchMode = 'auto' | 'required';
+
+export function buildOpenAIRequest(
+  model: string,
+  question: string,
+  opts: AskOptions,
+  searchMode: OpenAISearchMode = 'auto',
+) {
   return {
     model,
     input: question,
     tools: [{ type: 'web_search', user_location: { type: 'approximate', country: opts.country } }],
+    // Documented values: "none" | "auto" | "required". With web_search as the only tool,
+    // "required" forces a search (web search guide: use "required" "when search must run").
+    tool_choice: searchMode,
     store: false,
   };
 }
 
-export function createOpenAIEngine(config: AdapterConfig): AnswerEngine {
+export interface OpenAIAdapterConfig extends AdapterConfig {
+  searchMode?: OpenAISearchMode | undefined;
+}
+
+export function createOpenAIEngine(config: OpenAIAdapterConfig): AnswerEngine {
   const price = requireModelPrice('openai', config.pricing, config.model);
   return {
     id: 'openai',
@@ -49,7 +65,7 @@ export function createOpenAIEngine(config: AdapterConfig): AnswerEngine {
         provider: 'openai',
         url: OPENAI_RESPONSES_URL,
         headers: { authorization: `Bearer ${config.apiKey}` },
-        body: buildOpenAIRequest(config.model, question, opts),
+        body: buildOpenAIRequest(config.model, question, opts, config.searchMode),
         timeoutMs: config.timeoutMs,
         maxRetries: config.maxRetries,
         isFinal: (status, errBody) =>

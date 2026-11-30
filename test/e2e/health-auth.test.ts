@@ -46,6 +46,27 @@ describe('server basics', () => {
     expect(doc.paths).toHaveProperty('/health');
   });
 
+  it('does not serve /docs in production unless DOCS_ENABLED=true', async () => {
+    const prod = await createTestApp({ NODE_ENV: 'production' });
+    try {
+      expect((await prod.app.inject({ method: 'GET', url: '/docs/json' })).statusCode).toBe(401);
+      const authed = await prod.app.inject({
+        method: 'GET',
+        url: '/docs/json',
+        headers: prod.authHeader,
+      });
+      expect(authed.statusCode).toBe(404);
+    } finally {
+      await prod.close();
+    }
+    const enabled = await createTestApp({ NODE_ENV: 'production', DOCS_ENABLED: 'true' });
+    try {
+      expect((await enabled.app.inject({ method: 'GET', url: '/docs/json' })).statusCode).toBe(200);
+    } finally {
+      await enabled.close();
+    }
+  });
+
   it('migrations create every table', async () => {
     const result = await t.ctx.db.execute(
       sql`select table_name from information_schema.tables where table_schema = 'public' order by table_name`,

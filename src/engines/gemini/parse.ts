@@ -11,9 +11,11 @@
  *
  * Grounding chunk URIs are vertexaisearch.cloud.google.com redirect links; the docs' example
  * titles are the source domain ("uefa.com"), so the title is kept as `citation.domain` when it
- * looks like a domain. Extraction uses that domain instead of the redirect host.
+ * looks like a domain. Otherwise `domain` is null (unknown) and a warning is logged: the redirect
+ * host is never counted as the source. Extraction uses `domain`, never the redirect host.
  */
 import { z } from 'zod';
+import type { Logger } from '../../logger.js';
 import { looksLikeDomain } from '../adapter.js';
 import { roundUsd, tokenCostUsd, type EnginePricing, type ModelPrice } from '../pricing.js';
 import { dedupeCitations, EngineResponseError, type Citation, type RawAnswer } from '../types.js';
@@ -59,6 +61,7 @@ export function parseGeminiResponse(
   requestedModel: string,
   pricing: EnginePricing,
   price: ModelPrice,
+  logger?: Logger,
 ): RawAnswer {
   const parsed = geminiResponseSchema.safeParse(body);
   if (!parsed.success) {
@@ -90,13 +93,20 @@ export function parseGeminiResponse(
     const uri = chunk.web?.uri;
     if (!uri) continue;
     const title = chunk.web?.title;
-    citations.push({
-      url: uri,
-      title,
-      domain: looksLikeDomain(title) ? title.trim().toLowerCase() : undefined,
-    });
+    if (looksLikeDomain(title)) {
+      citations.push({ url: uri, title, domain: title.trim().toLowerCase() });
+    } else {
+      // The URI is a redirect, so its host is not the source. Keep the raw title and record
+      // the domain as unknown (null) rather than guessing (D36).
+      logger?.warn(
+        { engine: 'gemini', title: title ?? null },
+        'grounding source title is not a domain; source domain left unknown',
+      );
+      citations.push({ url: uri, title, domain: null });
+    }
   }
   const searchQueries = grounding?.webSearchQueries ?? [];
+  const searched = searchQueries.length > 0 || (grounding?.groundingChunks?.length ?? 0) > 0;
 
   const u = res.usageMetadata;
   // Input side: the prompt plus the tool-use prompt; output side: the answer plus thinking tokens.
@@ -111,6 +121,7 @@ export function parseGeminiResponse(
     citations: dedupeCitations(citations),
     model: res.modelVersion ?? requestedModel,
     searchQueries: searchQueries.length > 0 ? searchQueries : undefined,
+    searched,
     usage: u
       ? {
           inputTokens,

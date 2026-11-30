@@ -1,0 +1,1 @@
+ALTER TABLE "answers" ADD COLUMN "searched" boolean DEFAULT false NOT NULL;

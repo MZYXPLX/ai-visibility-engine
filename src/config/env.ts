@@ -51,6 +51,12 @@ export const envSchema = z.object({
   PORT: positiveInt(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
+  /** Serve the OpenAPI JSON and UI at /docs. Unset = on, except when NODE_ENV=production. */
+  DOCS_ENABLED: z
+    .enum(['true', 'false', '1', '0', ''])
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? undefined : v === 'true' || v === '1')),
+
   /** postgres://user:pass@host:5432/db for Postgres, or pglite://memory / pglite://./data/pglite for embedded PGlite. */
   DATABASE_URL: z.string().min(1),
   /** Apply committed migrations when the server starts. */
@@ -68,6 +74,11 @@ export const envSchema = z.object({
    */
   OPENAI_API_KEY: optionalString,
   OPENAI_MODEL: optionalString,
+  /**
+   * `auto`: the model decides whether to search, like the consumer app. `required`: every
+   * question must trigger a search (tool_choice "required"). Each answer records `searched`.
+   */
+  OPENAI_SEARCH_MODE: z.enum(['auto', 'required']).default('auto'),
   GEMINI_API_KEY: optionalString,
   GEMINI_MODEL: optionalString,
   PERPLEXITY_API_KEY: optionalString,
@@ -88,7 +99,7 @@ export const envSchema = z.object({
   EXTRACTOR_MODEL: optionalString,
 
   /** A scan whose estimated cost (answers + extraction) is above this is refused. */
-  MAX_SCAN_COST_USD: nonNegativeNumber(5),
+  MAX_SCAN_COST_USD: nonNegativeNumber(15),
 
   /** Mock engine: share of answers that change between consecutive scans (0..1). */
   MOCK_DRIFT: z.coerce.number().min(0).max(1).default(0.3),
@@ -99,6 +110,11 @@ export const envSchema = z.object({
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** /docs is on unless NODE_ENV=production; DOCS_ENABLED overrides either way. */
+export function isDocsEnabled(env: Pick<Env, 'DOCS_ENABLED' | 'NODE_ENV'>): boolean {
+  return env.DOCS_ENABLED ?? env.NODE_ENV !== 'production';
+}
 
 /** Parse an env-like record. Throws one readable error listing every invalid variable. */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {

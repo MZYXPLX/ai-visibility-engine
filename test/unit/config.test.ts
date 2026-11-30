@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isAuthorized, isPublicPath } from '../../src/api/auth.js';
-import { loadEnv } from '../../src/config/env.js';
+import { isDocsEnabled, loadEnv } from '../../src/config/env.js';
 
 const base = { DATABASE_URL: 'pglite://memory', API_KEY: 'a-long-enough-api-key' };
 
@@ -8,7 +8,8 @@ describe('loadEnv', () => {
   it('applies defaults', () => {
     const env = loadEnv(base);
     expect(env.PORT).toBe(3000);
-    expect(env.MAX_SCAN_COST_USD).toBe(5);
+    expect(env.MAX_SCAN_COST_USD).toBe(15);
+    expect(env.OPENAI_SEARCH_MODE).toBe('auto');
     expect(env.ENGINES).toEqual(['openai', 'gemini', 'perplexity']);
     expect(env.EXTRACTOR_PROVIDER).toBe('openai');
     expect(env.MOCK_COST_PER_CALL_USD).toBe(0);
@@ -51,5 +52,20 @@ describe('auth helpers', () => {
     expect(isPublicPath('/v1/brands')).toBe(false);
     expect(isPublicPath('/mcp')).toBe(false);
     expect(isPublicPath('/healthz')).toBe(false);
+  });
+
+  it('makes /docs private when docs are disabled', () => {
+    expect(isPublicPath('/docs/json', false)).toBe(false);
+    expect(isPublicPath('/health', false)).toBe(true);
+  });
+
+  it('turns /docs off by default in production only, and DOCS_ENABLED overrides', () => {
+    expect(isDocsEnabled({ NODE_ENV: 'development', DOCS_ENABLED: undefined })).toBe(true);
+    expect(isDocsEnabled({ NODE_ENV: 'production', DOCS_ENABLED: undefined })).toBe(false);
+    expect(isDocsEnabled({ NODE_ENV: 'production', DOCS_ENABLED: true })).toBe(true);
+    expect(isDocsEnabled({ NODE_ENV: 'development', DOCS_ENABLED: false })).toBe(false);
+    expect(loadEnv({ ...base, DOCS_ENABLED: 'true' }).DOCS_ENABLED).toBe(true);
+    expect(loadEnv(base).DOCS_ENABLED).toBeUndefined();
+    expect(loadEnv({ ...base, DOCS_ENABLED: '' }).DOCS_ENABLED).toBeUndefined();
   });
 });

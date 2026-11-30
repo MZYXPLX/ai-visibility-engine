@@ -45,7 +45,7 @@ export function createGeminiEngine(config: AdapterConfig): AnswerEngine {
         logger: config.logger,
         deps: config.httpDeps,
       });
-      return parseGeminiResponse(body, config.model, config.pricing, price);
+      return parseGeminiResponse(body, config.model, config.pricing, price, config.logger);
     },
   };
 }

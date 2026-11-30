@@ -85,9 +85,11 @@ export function parsePerplexityResponse(
   const annotated: Citation[] = [];
   const searched: Citation[] = [];
   const searchQueries: string[] = [];
+  let sawSearchResults = false;
 
   for (const item of res.output) {
     if (item.type === 'search_results') {
+      sawSearchResults = true;
       searchQueries.push(...(item.queries ?? []));
       for (const r of item.results ?? []) if (r.url) searched.push({ url: r.url, title: r.title });
     } else if (item.type === 'message') {
@@ -123,6 +125,7 @@ export function parsePerplexityResponse(
     citations: dedupeCitations(annotated.length > 0 ? annotated : searched),
     model: res.model ?? requestedModel,
     searchQueries: searchQueries.length > 0 ? [...new Set(searchQueries)] : undefined,
+    searched: sawSearchResults || searchInvocations > 0,
     usage: res.usage
       ? {
           inputTokens,

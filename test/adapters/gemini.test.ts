@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGeminiEngine } from '../../src/engines/gemini/index.js';
+import type { Logger } from '../../src/logger.js';
 import { loadFixture, testPricing } from '../helpers/fixtures.js';
 import { stubHttp } from '../helpers/http-stub.js';
 
@@ -48,20 +49,46 @@ describe('Gemini adapter', () => {
         domain: 'business-reviews.example',
       },
       {
-        // a title that is not a domain is kept as the title only
+        // a title that is not a domain: raw title kept, domain unknown (null), never guessed
         url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture-chunk-2',
         title: 'Signage buying guide',
-        domain: undefined,
+        domain: null,
       },
     ]);
     expect(answer.searchQueries).toEqual([
       'custom signage printing australia',
       'best signage printers australia reviews',
     ]);
+    expect(answer.searched).toBe(true);
     expect(answer.model).toBe('gemini-3.8-flash');
     expect(answer.usage).toMatchObject({ inputTokens: 1512, outputTokens: 420, totalTokens: 1932 });
     // (12 + 1500) × $1.50/M + (180 + 240) × $7.50/M + 2 queries × $0.014
     expect(answer.costUsd).toBeCloseTo(0.002268 + 0.00315 + 0.028, 6);
+  });
+
+  it('logs a warning for a source title that is not a domain', async () => {
+    const warnings: unknown[] = [];
+    const logger = { warn: (obj: unknown) => warnings.push(obj) } as unknown as Logger;
+    const http = stubHttp([{ body: fixture }]);
+    await createGeminiEngine({
+      apiKey: 'gm-test',
+      model: 'gemini-3.8-flash',
+      pricing,
+      timeoutMs: 1000,
+      maxRetries: 1,
+      httpDeps: http.deps,
+      logger,
+    }).ask('q', opts);
+    expect(warnings).toEqual([{ engine: 'gemini', title: 'Signage buying guide' }]);
+  });
+
+  it('marks an ungrounded answer as not searched', async () => {
+    const body = {
+      candidates: [{ content: { parts: [{ text: 'From memory.' }] }, finishReason: 'STOP' }],
+    };
+    const answer = await engine(stubHttp([{ body }])).ask('q', opts);
+    expect(answer.searched).toBe(false);
+    expect(answer.citations).toEqual([]);
   });
 
   it('throws when the prompt is blocked or there is no text', async () => {

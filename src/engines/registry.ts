@@ -41,14 +41,14 @@ type RealEngineId = Exclude<EngineId, 'mock'>;
 const REAL_ENGINES: Record<
   RealEngineId,
   {
-    create: (c: AdapterConfig) => AnswerEngine;
+    create: (c: AdapterConfig, env: Env) => AnswerEngine;
     key: (env: Env) => string | undefined;
     model: (env: Env) => string | undefined;
     concurrency: (env: Env) => number;
   }
 > = {
   openai: {
-    create: createOpenAIEngine,
+    create: (c, env) => createOpenAIEngine({ ...c, searchMode: env.OPENAI_SEARCH_MODE }),
     key: (e) => e.OPENAI_API_KEY,
     model: (e) => e.OPENAI_MODEL,
     concurrency: (e) => e.OPENAI_CONCURRENCY,
@@ -99,15 +99,18 @@ export function createEngineRegistry({
     const enginePricing = pricing.engines[id];
     const model = def.model(env) ?? enginePricing.defaultModel;
     try {
-      const engine = def.create({
-        apiKey,
-        model,
-        pricing: enginePricing,
-        timeoutMs: env.ENGINE_TIMEOUT_MS,
-        maxRetries: env.ENGINE_MAX_RETRIES,
-        logger,
-        httpDeps,
-      });
+      const engine = def.create(
+        {
+          apiKey,
+          model,
+          pricing: enginePricing,
+          timeoutMs: env.ENGINE_TIMEOUT_MS,
+          maxRetries: env.ENGINE_MAX_RETRIES,
+          logger,
+          httpDeps,
+        },
+        env,
+      );
       real.set(id, withConcurrencyLimit(engine, def.concurrency(env)));
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);

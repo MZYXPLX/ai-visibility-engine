@@ -1,7 +1,7 @@
 /**
- * Builds the Fastify app: zod validation and serialisation, OpenAPI at /docs, bearer auth and
- * a single error shape `{ error: { code, message, details? } }`. Route modules are registered
- * here; each one is a small plugin under src/api/routes.
+ * Builds the Fastify app: zod validation and serialisation, OpenAPI at /docs (when enabled),
+ * bearer auth and a single error shape `{ error: { code, message, details? } }`. Route modules
+ * are registered here; each one is a small plugin under src/api/routes.
  */
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -14,6 +14,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { AppContext } from '../context.js';
+import { isDocsEnabled } from '../config/env.js';
 import { AppError } from '../errors.js';
 import { isAuthorized, isPublicPath } from './auth.js';
 import { healthRoutes } from './routes/health.js';
@@ -25,25 +26,12 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  await app.register(swagger, {
-    openapi: {
-      info: {
-        title: 'AI Visibility Engine',
-        description:
-          'Measures how visible a brand is in AI answer engines. Every /v1 route needs `Authorization: Bearer <API_KEY>`.',
-        version: '0.1.0',
-      },
-      components: {
-        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } },
-      },
-      security: [{ bearerAuth: [] }],
-    },
-    transform: jsonSchemaTransform,
-  });
-  await app.register(swaggerUi, { routePrefix: '/docs' });
+  // /docs is off by default in production; DOCS_ENABLED overrides (DECISIONS.md D37).
+  const docsEnabled = isDocsEnabled(ctx.env);
+  if (docsEnabled) await registerDocs(app);
 
   app.addHook('onRequest', async (req, reply) => {
-    if (isPublicPath(req.url)) return;
+    if (isPublicPath(req.url, docsEnabled)) return;
     if (!isAuthorized(req.headers.authorization, ctx.env.API_KEY)) {
       return reply
         .code(401)
@@ -76,4 +64,24 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   await routes.register(healthRoutes(ctx));
 
   return app;
+}
+
+/** OpenAPI JSON at /docs/json and the Swagger UI at /docs. */
+async function registerDocs(app: FastifyInstance): Promise<void> {
+  await app.register(swagger, {
+    openapi: {
+      info: {
+        title: 'AI Visibility Engine',
+        description:
+          'Measures how visible a brand is in AI answer engines. Every /v1 route needs `Authorization: Bearer <API_KEY>`.',
+        version: '0.1.0',
+      },
+      components: {
+        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } },
+      },
+      security: [{ bearerAuth: [] }],
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: '/docs' });
 }

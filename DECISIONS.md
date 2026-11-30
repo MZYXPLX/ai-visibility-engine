@@ -177,8 +177,7 @@ Each addition below supports a spec requirement or one of the "later" features:
   characters.
 - **Public routes:** `/health` (for Docker and load-balancer health checks) and `/docs` (the OpenAPI spec and UI,
   which contain no data). Everything else, including `/mcp`, needs the key.
-- **Open question:** Making `/docs` public is a judgement call. It can be put behind the key in one line in
-  `src/api/auth.ts` if Abdullah prefers.
+- **Resolved:** see D37. `/docs` is public when enabled, and off by default in production.
 
 ## D21. CLI entry points live in `src/cli/`
 
@@ -229,8 +228,7 @@ No page showed a "last updated" date, so the access date is recorded instead. `p
 "approximate", country } }]` and `store: false`. The question is sent as-is, with no system prompt (see D29).
 - **Tool:** `web_search`, which the guide names for new integrations. `web_search_preview` is legacy.
 - **Location:** set because the reference says location otherwise defaults to the United States.
-- **`tool_choice` left at `auto`:** the model decides whether to search, as the consumer app does. Alternative:
-  `required` forces a search on every question. **Open question for Abdullah.**
+- **`tool_choice`:** configurable, `auto` by default. **Resolved in D35.**
 - **`store: false`:** OpenAI keeps no copy of the response. We keep our own in `answers.raw_response`.
 - **Citations:** the `url_citation` annotations on the answer text (the sources the answer shows), de-duplicated by
   URL. `web_search_call.action.sources` (everything retrieved) is not requested.
@@ -240,8 +238,7 @@ No page showed a "last updated" date, so the access date is recorded instead. `p
 - **Final 429s:** `insufficient_quota` and the billing, spend or usage-limit codes are not retried, as the
   error-codes guide advises.
 - **Default model: `gpt-6.2-astra`.** It is the only model the web search guide names, and it costs $8 / $40 per 1M
-  tokens. `gpt-6.2-sol` ($2 / $10) is cheaper, but the guide doesn't say it supports web search. **Open question for
-  Abdullah.**
+  tokens. `gpt-6.2-sol` ($2 / $10) is cheaper, but the guide doesn't say it supports web search. **Resolved in D34.**
 
 ## D25. Gemini adapter: generateContent + Grounding with Google Search
 
@@ -295,8 +292,7 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   - Perplexity: about $0.010
   - **Total: about $0.25 per question across all three.**
 
-  With the default `MAX_SCAN_COST_USD=5`, a scan on all three engines fits about 19 questions. **Abdullah to confirm
-  the cap and the defaults.**
+  The cap's default was raised to $15 (D38).
 
 ## D28. Fixtures follow the documented shapes, with our own values
 
@@ -351,3 +347,67 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   exists. Variables already set in the environment win, which was checked.
 - **Why:** The README tells people to `cp .env.example .env`, so the file has to actually be read. The built-in
   loader needs no `dotenv` dependency. In Docker the file isn't in the image; compose passes it with `env_file`.
+
+## D34. OpenAI default model stays `gpt-6.2-astra` (Abdullah)
+
+- **What:** The default stays `gpt-6.2-astra`, the model the web search guide names. It remains configurable with
+  `OPENAI_MODEL`, and the chosen model must be priced in `config/pricing.json`.
+- **Why:** It is the only model the docs confirm for web search, and the measurement must use the search-grounded
+  answer.
+- **Follow-up:** `docs/extending.md` lists `gpt-6.2-sol` (about a quarter of the price) as a cheaper option to test
+  once its web search support is confirmed.
+
+## D35. OpenAI search mode is configurable; every answer records whether it searched (Abdullah)
+
+- **What:** `OPENAI_SEARCH_MODE=auto|required` (default `auto`) sets the Responses API `tool_choice`. Every answer
+  stores `searched` (boolean, migration `0001_answers_searched`), read from the response, not the request:
+  - **OpenAI:** a `web_search_call` output item, or a non-zero `tool_usage.web_search.num_requests`.
+  - **Gemini:** non-empty `webSearchQueries` or `groundingChunks`.
+  - **Perplexity:** a `search_results` output item, or a non-zero `search_web` invocation count.
+  - **Mock:** always true. A failed call stores false.
+- **Docs (read 2026-11-30):** the Responses API reference lists `tool_choice` as `"none" | "auto" | "required"`,
+  where "required" means the model must call one or more tools. The web search guide says that with `"auto"` search
+  is optional, and to use `"required"` when search must run. The reference's built-in tool-choice object lists only
+  `web_search_preview`, not `web_search`, so the string `"required"` is used. With `web_search` as the only tool,
+  it forces a search.
+- **Why:** `auto` matches the consumer app. `searched` makes an unsearched answer visible, so a low citation rate
+  can be told apart from "the model didn't search".
+- **Alternatives:** Always `required`, which measures something the consumer app doesn't do.
+
+## D36. Gemini sources whose title is not a domain: domain unknown, never guessed (Abdullah)
+
+- **What:** When a grounding chunk's title doesn't parse as a domain, the citation keeps the raw title, `domain` is
+  set to `null`, and a warning is logged with the title. `Citation.domain` now has three states:
+  - a string: the adapter knows the source domain.
+  - `undefined`: not set; extraction reads the domain from the URL.
+  - `null`: unknown. Extraction counts no domain for that citation and never counts the redirect host
+    (`vertexaisearch.cloud.google.com`).
+- **Why:** Guessing a domain from a page title could credit the wrong site. An unknown source is less harmful than a
+  wrong one in "top cited domains" and the citation rate.
+- **Alternatives:** Follow the redirect, which means extra undocumented calls. Guess from the title text.
+
+## D37. `/docs` is off by default in production (Abdullah)
+
+- **What:** `DOCS_ENABLED=true|false` (empty = default). By default `/docs` (UI and `/docs/json`) is served
+  publicly, except when `NODE_ENV=production`. When off, the routes aren't registered and `/docs` falls under the
+  API key like any other path, so it returns 401 without a key and 404 with one.
+- **Docker:** compose pins `NODE_ENV=production` for the app container, because the container runs the built app,
+  whatever `.env` says. Set `DOCS_ENABLED=true` in `.env` to serve the docs there.
+- **Why:** The spec is public API documentation, with no data. But a production server shouldn't advertise its API
+  surface by default.
+
+## D38. `MAX_SCAN_COST_USD` default is 15; the estimate shows a per-engine breakdown (Abdullah)
+
+- **What:** The default cap is $15, which fits a 50-question scan across all three engines at the current estimate
+  (about $0.25 per question for the answers, plus extraction). This changes the spec's default of 5, at Abdullah's
+  request. `estimate_scan_cost` (step 4) will return a breakdown per engine (questions × per-question estimate, model
+  and price basis) plus the extraction estimate, so the total is easy to check.
+- **Why:** At $5 a realistic question set (30–50 questions) would be refused on all three engines.
+
+## D39. Gemini results are not localised; questions carry the location (Abdullah)
+
+- **What:** `docs/metrics.md` states that Gemini answers aren't localised to the brand's country, because the API
+  documents no location setting (D25), and recommends putting the location in the question wording ("in
+  Australia", "in Melbourne"). The sample questions in `examples/vivid-ads.json` (step 7) use location-specific
+  wording.
+- **Why:** It keeps all three engines comparable without inventing an undocumented parameter.

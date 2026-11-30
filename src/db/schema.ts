@@ -66,9 +66,12 @@ export interface Citation {
   /**
    * Source domain, set by an adapter when `url` is a provider redirect rather than the source
    * itself (Gemini grounding returns vertexaisearch.cloud.google.com redirect links whose title
-   * is the source domain). Extraction prefers this over the URL's host.
+   * is the source domain). Extraction uses it instead of the URL's host.
+   *   undefined = not set; extraction reads the domain from `url`.
+   *   null      = the adapter could not tell the source domain (the URL is a redirect and the
+   *               title is not a domain); extraction counts no domain for this citation.
    */
-  domain?: string | undefined;
+  domain?: string | null | undefined;
 }
 
 export interface CompetitorMention {
@@ -212,6 +215,11 @@ export const answers = pgTable(
     citations: jsonb('citations').$type<Citation[]>().notNull().default([]),
     /** Search queries the engine ran, when the provider reports them. */
     searchQueries: jsonb('search_queries').$type<string[]>(),
+    /**
+     * Whether the engine actually ran a web search for this answer (from the response, not the
+     * request). False for failed calls. With OPENAI_SEARCH_MODE=auto the model may skip it.
+     */
+    searched: boolean('searched').notNull().default(false),
     /**
      * Full provider response body. Lets an adapter's parsing be fixed and re-run after live
      * testing without paying for the call again.

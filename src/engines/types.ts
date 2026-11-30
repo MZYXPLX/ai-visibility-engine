@@ -25,6 +25,8 @@ export interface RawAnswer {
   model: string;
   /** Search queries the engine ran, when the provider reports them. */
   searchQueries?: string[] | undefined;
+  /** True when the response shows a web search actually ran (not just that one was allowed). */
+  searched: boolean;
   usage?: TokenUsage | undefined;
   /** Cost of this call in USD, computed from reported usage (or reported by the provider). */
   costUsd: number;

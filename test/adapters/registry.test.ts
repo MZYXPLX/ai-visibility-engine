@@ -74,6 +74,7 @@ describe('withConcurrencyLimit', () => {
           text: 't',
           citations: [],
           model: 'm',
+          searched: true,
           costUsd: 0,
           rawResponse: null,
         } satisfies RawAnswer;

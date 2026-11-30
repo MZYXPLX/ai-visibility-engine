@@ -27,6 +27,9 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-visibility}:${POSTGRES_PASSWORD:-visibility}@db:5432/${POSTGRES_DB:-visibility}
       HOST: 0.0.0.0
       PORT: 3000
+      # The container runs the built app, so it is production whatever .env says. This also
+      # turns /docs off unless .env sets DOCS_ENABLED=true.
+      NODE_ENV: production
     ports:
       - '${APP_PORT:-3000}:3000'
     depends_on:

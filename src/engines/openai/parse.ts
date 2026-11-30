@@ -86,9 +86,11 @@ export function parseOpenAIResponse(
   const citations: Citation[] = [];
   const searchQueries: string[] = [];
   let searchCalls = 0;
+  let searchCallItems = 0;
 
   for (const item of res.output) {
     if (item.type === 'web_search_call') {
+      searchCallItems += 1;
       if (!item.action || item.action.type === 'search') searchCalls += 1;
       if (item.action?.query) searchQueries.push(item.action.query);
       if (item.action?.queries) searchQueries.push(...item.action.queries);
@@ -121,6 +123,8 @@ export function parseOpenAIResponse(
     citations: dedupeCitations(citations),
     model: res.model ?? requestedModel,
     searchQueries: searchQueries.length > 0 ? [...new Set(searchQueries)] : undefined,
+    // A web_search_call output item is the documented sign that a search ran.
+    searched: searchCallItems > 0 || billedSearches > 0,
     usage: res.usage
       ? {
           inputTokens,

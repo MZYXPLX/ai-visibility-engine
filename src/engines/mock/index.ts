@@ -88,6 +88,7 @@ export function createMockEngine(
         ...answer,
         model: MOCK_MODEL,
         searchQueries: [question.toLowerCase().replace(/[?.!]+$/, '')],
+        searched: true,
         usage: {
           inputTokens: question.split(/\s+/).length,
           outputTokens: words,

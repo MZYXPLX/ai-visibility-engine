@@ -29,8 +29,34 @@ describe('OpenAI adapter', () => {
       model: 'gpt-6.2-astra',
       input: 'Best custom signage printers?',
       tools: [{ type: 'web_search', user_location: { type: 'approximate', country: 'AU' } }],
+      tool_choice: 'auto',
       store: false,
     });
+  });
+
+  it('sends tool_choice "required" when OPENAI_SEARCH_MODE=required', async () => {
+    const http = stubHttp([{ body: fixture }]);
+    await createOpenAIEngine({
+      apiKey: 'sk-test',
+      model: 'gpt-6.2-astra',
+      pricing,
+      timeoutMs: 1000,
+      maxRetries: 0,
+      httpDeps: http.deps,
+      searchMode: 'required',
+    }).ask('q', opts);
+    expect((http.requests[0]?.body as { tool_choice: string }).tool_choice).toBe('required');
+  });
+
+  it('marks an answer without a web_search_call as not searched', async () => {
+    const body = {
+      status: 'completed',
+      output: [{ type: 'message', content: [{ type: 'output_text', text: 'From memory.' }] }],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    };
+    const answer = await engine(stubHttp([{ body }])).ask('q', opts);
+    expect(answer.searched).toBe(false);
+    expect(answer.costUsd).toBeCloseTo(10 * 8e-6 + 5 * 40e-6, 9);
   });
 
   it('parses text, de-duplicated citations, queries, usage and cost from the fixture', async () => {
@@ -48,6 +74,7 @@ describe('OpenAI adapter', () => {
       },
     ]);
     expect(answer.searchQueries).toEqual(['best custom signage printing australia']);
+    expect(answer.searched).toBe(true);
     expect(answer.model).toBe('gpt-6.2-astra');
     expect(answer.usage).toMatchObject({ inputTokens: 9120, outputTokens: 850, totalTokens: 9970 });
     // 9120 × $8/M + 850 × $40/M + 1 search × $0.01

@@ -14,8 +14,12 @@ export function isAuthorized(header: string | undefined, expectedKey: string): b
   return timingSafeEqual(digest(match[1]), digest(expectedKey));
 }
 
-/** Paths reachable without a key: liveness and the API docs. Everything else needs the key. */
-export function isPublicPath(url: string): boolean {
+/**
+ * Paths reachable without a key: liveness, and the API docs when they are enabled (they hold no
+ * data). Everything else needs the key.
+ */
+export function isPublicPath(url: string, docsEnabled = true): boolean {
   const path = url.split('?')[0] ?? url;
-  return path === '/health' || path === '/docs' || path.startsWith('/docs/');
+  if (path === '/health') return true;
+  return docsEnabled && (path === '/docs' || path.startsWith('/docs/'));
 }

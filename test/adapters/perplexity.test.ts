@@ -49,6 +49,7 @@ describe('Perplexity adapter', () => {
       },
     ]);
     expect(answer.searchQueries).toEqual(['custom signage printing australia']);
+    expect(answer.searched).toBe(true);
     expect(answer.model).toBe('perplexity/sonar');
     expect(answer.usage).toMatchObject({
       inputTokens: 5400,
