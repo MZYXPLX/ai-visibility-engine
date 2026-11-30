@@ -1,0 +1,4 @@
+# Keep LF everywhere (the Docker image is Linux; avoids CRLF churn between Windows and Unix clones).
+* text=auto eol=lf
+*.png binary
+*.jpg binary

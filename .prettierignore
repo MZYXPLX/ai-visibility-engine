@@ -1,0 +1,7 @@
+dist/
+drizzle/
+node_modules/
+coverage/
+data/
+package-lock.json
+CLAUDE.md

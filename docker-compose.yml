@@ -1,0 +1,38 @@
+# App + Postgres. Usage: cp .env.example .env, set API_KEY (and provider keys), then
+#   docker compose up --build
+# Migrations run automatically when the app starts.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-visibility}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-visibility}
+      POSTGRES_DB: ${POSTGRES_DB:-visibility}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Exposed on localhost only, so tests can use TEST_DATABASE_URL against it.
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Overrides DATABASE_URL from .env so the app always talks to the compose database.
+      DATABASE_URL: postgres://${POSTGRES_USER:-visibility}:${POSTGRES_PASSWORD:-visibility}@db:5432/${POSTGRES_DB:-visibility}
+      HOST: 0.0.0.0
+      PORT: 3000
+    ports:
+      - '${APP_PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
