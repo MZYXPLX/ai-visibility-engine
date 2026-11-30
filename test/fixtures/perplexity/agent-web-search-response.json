@@ -1,0 +1,70 @@
+{
+  "id": "resp_fixture_pplx_0001",
+  "object": "response",
+  "created_at": 1796000000,
+  "completed_at": 1796000006,
+  "model": "perplexity/sonar",
+  "status": "completed",
+  "error": null,
+  "output": [
+    {
+      "type": "search_results",
+      "queries": ["custom signage printing australia"],
+      "results": [
+        {
+          "id": 1,
+          "title": "Acme Signage - Custom signs and banners",
+          "url": "https://www.acme-signage.example/",
+          "snippet": "Custom signs, banners and displays printed in Australia.",
+          "date": "2026-10-01",
+          "last_updated": "2026-11-02",
+          "source": "web"
+        },
+        {
+          "id": 2,
+          "title": "Top print shops reviewed",
+          "url": "https://blog.business-reviews.example/top-print-shops",
+          "snippet": "We compared print shops on price, speed and quality.",
+          "date": null,
+          "last_updated": "2026-09-15",
+          "source": "web"
+        }
+      ]
+    },
+    {
+      "id": "msg_fixture_pplx_0001",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Acme Signage is a well-reviewed option for custom signage in Australia, and review sites also mention Banner Bros for competitive pricing.",
+          "annotations": [],
+          "logprobs": []
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 5400,
+    "output_tokens": 420,
+    "total_tokens": 5820,
+    "input_tokens_details": {
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens_details": { "reasoning_tokens": 0 },
+    "tool_calls_details": { "search_web": { "invocation": 1 } },
+    "cost": {
+      "currency": "USD",
+      "input_cost": 0.00135,
+      "output_cost": 0.00105,
+      "total_cost": 0.0049,
+      "cache_read_cost": 0,
+      "cache_creation_cost": null,
+      "tool_calls_cost": 0.0025
+    }
+  }
+}

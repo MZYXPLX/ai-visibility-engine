@@ -16,7 +16,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "tsx src/cli/smoke.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",

@@ -62,12 +62,19 @@ export const envSchema = z.object({
   /** Engines to use when available, comma-separated. Use `mock` to run with no provider keys. */
   ENGINES: engineList,
 
+  /**
+   * Model overrides. When unset, each engine uses `defaultModel` from the pricing file, so the
+   * model and its price always come from the same reviewed configuration.
+   */
   OPENAI_API_KEY: optionalString,
   OPENAI_MODEL: optionalString,
   GEMINI_API_KEY: optionalString,
   GEMINI_MODEL: optionalString,
   PERPLEXITY_API_KEY: optionalString,
   PERPLEXITY_MODEL: optionalString,
+
+  /** Prices, default models and estimate assumptions (JSON). Relative paths resolve from the working directory. */
+  PRICING_FILE: optionalString,
 
   /** Per-provider limits for answer-engine calls. */
   ENGINE_TIMEOUT_MS: positiveInt(90_000),
@@ -87,6 +94,8 @@ export const envSchema = z.object({
   MOCK_DRIFT: z.coerce.number().min(0).max(1).default(0.3),
   /** Mock engine: pretend cost per call, so the cost cap can be exercised without real spend. */
   MOCK_COST_PER_CALL_USD: nonNegativeNumber(0),
+  /** Mock engine: share of calls that fail (0..1), to exercise `partial` scans. */
+  MOCK_FAILURE_RATE: z.coerce.number().min(0).max(1).default(0),
 });
 
 export type Env = z.infer<typeof envSchema>;

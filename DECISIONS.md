@@ -192,3 +192,162 @@ Each addition below supports a spec requirement or one of the "later" features:
   `npm run lint` runs both.
 - **Why:** Type-aware rules catch un-awaited promises and unsafe `any`, the bugs most likely to hurt a background
   worker.
+
+## D23. Provider documentation used for the adapters (read 2026-11-30)
+
+No page showed a "last updated" date, so the access date is recorded instead. `platform.openai.com` and
+`ai.google.dev` now redirect to `developers.openai.com` and `aistudio.google.com`, and the redirected pages were read.
+
+- **OpenAI:**
+  - [Web search guide](https://developers.openai.com/api/docs/guides/tools-web-search)
+  - [Responses create reference](https://developers.openai.com/api/reference/resources/responses/methods/create)
+  - [Pricing](https://developers.openai.com/api/docs/pricing)
+  - [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+  - [Error codes](https://developers.openai.com/api/docs/guides/error-codes)
+  - [Rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
+- **Gemini:**
+  - [Grounding with Google Search](https://ai.google.dev/gemini-api/docs/google-search) (generateContent tab)
+  - [generateContent reference](https://ai.google.dev/api/generate-content)
+  - [Models](https://ai.google.dev/gemini-api/docs/models)
+  - [Pricing](https://ai.google.dev/gemini-api/docs/pricing)
+  - [Structured output](https://ai.google.dev/gemini-api/docs/structured-output)
+  - [Troubleshooting](https://ai.google.dev/gemini-api/docs/troubleshooting)
+- **Perplexity:**
+  - [Overview](https://docs.perplexity.ai/getting-started/overview)
+  - [Agent API quickstart](https://docs.perplexity.ai/docs/agent-api/quickstart.md)
+  - [Agent API reference](https://docs.perplexity.ai/api-reference/agent-post.md)
+  - [Web search tool](https://docs.perplexity.ai/docs/agent-api/tools/web-search.md)
+  - [Migrate from Sonar](https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/how-to.md)
+  - [Models](https://docs.perplexity.ai/getting-started/models)
+  - [Pricing](https://docs.perplexity.ai/getting-started/pricing)
+  - [Rate limits](https://docs.perplexity.ai/docs/admin/rate-limits-usage-tiers.md)
+  - [Changelog](https://docs.perplexity.ai/changelog)
+
+## D24. OpenAI adapter: Responses API + `web_search`
+
+- **Request:** `POST https://api.openai.com/v1/responses` with `tools: [{ type: "web_search", user_location: { type:
+"approximate", country } }]` and `store: false`. The question is sent as-is, with no system prompt (see D29).
+- **Tool:** `web_search`, which the guide names for new integrations. `web_search_preview` is legacy.
+- **Location:** set because the reference says location otherwise defaults to the United States.
+- **`tool_choice` left at `auto`:** the model decides whether to search, as the consumer app does. Alternative:
+  `required` forces a search on every question. **Open question for Abdullah.**
+- **`store: false`:** OpenAI keeps no copy of the response. We keep our own in `answers.raw_response`.
+- **Citations:** the `url_citation` annotations on the answer text (the sources the answer shows), de-duplicated by
+  URL. `web_search_call.action.sources` (everything retrieved) is not requested.
+- **Cost:** `input_tokens` × input price + `output_tokens` × output price + `tool_usage.web_search.num_requests` ×
+  $0.01. When `tool_usage` is omitted, the adapter counts `search` actions instead. The cached-input discount is
+  ignored, which is conservative.
+- **Final 429s:** `insufficient_quota` and the billing, spend or usage-limit codes are not retried, as the
+  error-codes guide advises.
+- **Default model: `gpt-6.2-astra`.** It is the only model the web search guide names, and it costs $8 / $40 per 1M
+  tokens. `gpt-6.2-sol` ($2 / $10) is cheaper, but the guide doesn't say it supports web search. **Open question for
+  Abdullah.**
+
+## D25. Gemini adapter: generateContent + Grounding with Google Search
+
+- **Request:** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` with the
+  `x-goog-api-key` header and `tools: [{ "google_search": {} }]`, which is the spelling in the docs' REST example.
+- **generateContent, not the Interactions API:** the docs now lead with the newer Interactions API
+  (`/v1beta/interactions`). generateContent is still documented, and it returns the `groundingMetadata` the spec asks
+  us to read citations from. Moving to Interactions later only touches `src/engines/gemini/`.
+- **No location:** the docs document no country, region or language setting for grounding, so the brand's country is
+  not applied for Gemini. The brand's questions can include the location ("in Australia") instead.
+- **Citations:** `groundingChunks[].web.{uri,title}`. The URIs are `vertexaisearch.cloud.google.com` redirects, and
+  the docs' example titles are the source domain, so the adapter stores the title as `citation.domain` when it looks
+  like a domain (see D32). The redirects are not followed: that would be extra undocumented calls.
+- **Cost:** (prompt + tool-use prompt tokens) × input price + (candidate + thought tokens) × output price +
+  `webSearchQueries.length` × $0.014. Gemini 3+ bills per search query at $14 per 1,000. The docs say
+  `webSearchQueries` "is not a billing count", so this is an approximation. The 5,000 free monthly searches are
+  ignored, which is conservative.
+- **Default model: `gemini-3.8-flash`** (listed as stable, supports grounding). Its price is $0.75 / $3.75 per 1M
+  until 2026-12-31 and $1.50 / $7.50 from 2027-01-01. The pricing file uses the standard (later) price (D27).
+
+## D26. Perplexity adapter: Agent API, not Sonar Chat Completions
+
+- **Why:** the docs say "Sonar Chat Completions support ended on September 27, 2026" and recommend the Agent API for
+  all new projects.
+- **Request:** `POST https://api.perplexity.ai/v1/agent` with `model`, `input` and `tools: [{ type: "web_search",
+user_location: { country } }]`. The tool must be explicit: the docs say a request with only model and input answers
+  from the model's own knowledge, with no citations. `user_location` sits on the tool object, not inside `filters`, as
+  documented.
+- **Default model: `perplexity/sonar`** ($0.25 / $2.50 per 1M, plus $0.0025 per web search call). It is
+  Perplexity's own grounded model and the closest to the consumer product.
+- **Citations:** the Agent API has no citations array. The adapter uses URL annotations on the answer when present.
+  Otherwise it uses the `search_results` items the answer was grounded on, which are the sources Perplexity shows its
+  users. This may count slightly more sources than a user would click through.
+- **Cost:** `usage.cost.total_cost` when present (the docs call it an estimate). Otherwise it is computed from tokens
+  plus `tool_calls_details.search_web.invocation` × $0.0025.
+
+## D27. Prices and default models live in `config/pricing.json`
+
+- **What:** One reviewed JSON file holds each engine's source URL, `defaultModel`, per-model token prices, search
+  price, and the estimate assumptions (tokens and searches per question). Extraction defaults are in the same file.
+  `PRICING_FILE` can point to another copy. `*_MODEL` env vars override the model, and the overriding model must be
+  listed in the file. An unlisted model makes the engine unavailable, with a reason. That stops a scan from running
+  with a price we don't know, which would defeat the cost cap.
+- **Conservative:** where a promotional price ends soon, the standard price is listed. Free tiers and cache discounts
+  are ignored.
+- **Estimate assumptions are guesses, not documented facts.** For example, 12,000 input tokens per OpenAI question,
+  covering search content billed at model rates. Calibrate them from `answers.usage` after the first live scans.
+- **Estimated cost per question at the defaults** (answer calls only):
+  - OpenAI: about $0.176
+  - Gemini: about $0.062
+  - Perplexity: about $0.010
+  - **Total: about $0.25 per question across all three.**
+
+  With the default `MAX_SCAN_COST_USD=5`, a scan on all three engines fits about 19 questions. **Abdullah to confirm
+  the cap and the defaults.**
+
+## D28. Fixtures follow the documented shapes, with our own values
+
+- **What:** Fixtures use the field names, nesting and types from each provider's reference and examples. The values
+  (text, URLs, token counts) are ours, on reserved `.example` domains. See `test/fixtures/README.md`.
+- **Why:** The docs' examples are partly truncated (`"https://..."`), and copying them verbatim isn't appropriate.
+- **Limit:** These tests prove the adapters parse the _documented_ shape. Only live calls (`npm run smoke`) prove the
+  real shape matches. Every live response is stored in `answers.raw_response`, so any differences can be turned into
+  new fixtures.
+
+## D29. Questions are sent verbatim, with no system prompt
+
+- **What:** No adapter adds instructions or a language hint. `AskOptions.language` is passed through but unused,
+  because no provider documents a language setting for search.
+- **Why:** We measure what a buyer would see when typing the question. Any added instruction would change the answers
+  we're measuring. Questions should be written in the brand's language and can mention the location.
+
+## D30. Mock engine details
+
+- **Brand names can't leak into real prompts:** brand and competitor names (`ScanContext`) reach only the mock, which
+  the registry builds per scan. Real adapters never receive them.
+- **`MOCK_FAILURE_RATE`** (default 0): deterministic simulated failures, so `partial` scans can be shown and tested.
+- **Scenario mix:**
+  - 30% brand recommended first
+  - 20% brand mentioned after competitors
+  - 10% brand mentioned negatively
+  - 25% competitors only
+  - 15% neither the brand nor competitors
+
+  Third-party citations use `.example` domains. A competitor without a domain gets `<slug>.example`.
+
+## D31. HTTP retry policy (shared by all real adapters)
+
+- **What:** Retries network errors, timeouts, 408, 429 and 5xx, up to `ENGINE_MAX_RETRIES` (default 3).
+  - Backoff is exponential with full jitter: 1s, 2s, 4s… capped at 30s.
+  - When `Retry-After` is present, the wait is at least that long, capped at 60s.
+  - Other 4xx are never retried.
+- **Why:** This is what all three providers' docs advise.
+- **Known gap:** Gemini's daily-quota 429 can't be told apart from a per-minute one, so it is retried up to the limit
+  before failing. That wastes a few seconds, not money.
+
+## D32. `Citation.domain` for redirect URLs
+
+- **What:** Citations (JSON in `answers.citations`) may carry an optional `domain`, set by an adapter when the URL is
+  a provider redirect. Today only Gemini sets it. Extraction will prefer it over the URL's host.
+- **Why:** Without it, every Gemini citation would count as `vertexaisearch.cloud.google.com`. It is a JSON field,
+  so no migration is needed.
+
+## D33. `.env` is loaded with Node's built-in loader
+
+- **What:** `src/main.ts`, `npm run migrate` and `npm run smoke` call `process.loadEnvFile('.env')` when the file
+  exists. Variables already set in the environment win, which was checked.
+- **Why:** The README tells people to `cp .env.example .env`, so the file has to actually be read. The built-in
+  loader needs no `dotenv` dependency. In Docker the file isn't in the image; compose passes it with `env_file`.

@@ -63,6 +63,12 @@ export const jobStatusEnum = pgEnum('job_status', ['queued', 'running', 'done', 
 export interface Citation {
   url: string;
   title?: string | undefined;
+  /**
+   * Source domain, set by an adapter when `url` is a provider redirect rather than the source
+   * itself (Gemini grounding returns vertexaisearch.cloud.google.com redirect links whose title
+   * is the source domain). Extraction prefers this over the URL's host.
+   */
+  domain?: string | undefined;
 }
 
 export interface CompetitorMention {

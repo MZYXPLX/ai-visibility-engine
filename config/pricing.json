@@ -1,0 +1,60 @@
+{
+  "$comment": "Prices in USD, default models and cost-estimate assumptions per answer engine. Every price and model id is taken from the provider's official pricing page on asOf; see DECISIONS.md D24-D27. Promotional prices are NOT used: where a promo ends soon, the standard price is listed so estimates stay conservative. The estimate block is an assumption (not from docs) to calibrate after live testing.",
+  "asOf": "2026-11-30",
+  "engines": {
+    "openai": {
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "defaultModel": "gpt-6.2-astra",
+      "searchCallUsd": 0.01,
+      "models": {
+        "gpt-6.2-astra": { "inputPerMTokUsd": 8.0, "outputPerMTokUsd": 40.0 },
+        "gpt-6.2-sol": { "inputPerMTokUsd": 2.0, "outputPerMTokUsd": 10.0 },
+        "gpt-6-luna": { "inputPerMTokUsd": 0.1, "outputPerMTokUsd": 0.5 },
+        "gpt-5.5": { "inputPerMTokUsd": 5.0, "outputPerMTokUsd": 30.0 },
+        "gpt-5.4": { "inputPerMTokUsd": 2.5, "outputPerMTokUsd": 15.0 },
+        "gpt-5.4-mini": { "inputPerMTokUsd": 0.75, "outputPerMTokUsd": 4.5 },
+        "gpt-5-nano": { "inputPerMTokUsd": 0.05, "outputPerMTokUsd": 0.4 }
+      },
+      "estimate": {
+        "inputTokensPerQuestion": 12000,
+        "outputTokensPerQuestion": 1500,
+        "searchesPerQuestion": 2
+      }
+    },
+    "gemini": {
+      "source": "https://ai.google.dev/gemini-api/docs/pricing",
+      "defaultModel": "gemini-3.8-flash",
+      "searchCallUsd": 0.014,
+      "models": {
+        "gemini-3.8-flash": { "inputPerMTokUsd": 1.5, "outputPerMTokUsd": 7.5 },
+        "gemini-3.6-flash": { "inputPerMTokUsd": 1.5, "outputPerMTokUsd": 7.5 },
+        "gemini-3.5-flash-lite": { "inputPerMTokUsd": 0.3, "outputPerMTokUsd": 2.5 },
+        "gemini-3.1-flash-lite": { "inputPerMTokUsd": 0.25, "outputPerMTokUsd": 1.5 },
+        "gemini-4-hydrogen": { "inputPerMTokUsd": 1.5, "outputPerMTokUsd": 7.5 }
+      },
+      "estimate": {
+        "inputTokensPerQuestion": 3000,
+        "outputTokensPerQuestion": 2000,
+        "searchesPerQuestion": 3
+      }
+    },
+    "perplexity": {
+      "source": "https://docs.perplexity.ai/getting-started/pricing",
+      "defaultModel": "perplexity/sonar",
+      "searchCallUsd": 0.0025,
+      "models": {
+        "perplexity/sonar": { "inputPerMTokUsd": 0.25, "outputPerMTokUsd": 2.5 }
+      },
+      "estimate": {
+        "inputTokensPerQuestion": 8000,
+        "outputTokensPerQuestion": 1200,
+        "searchesPerQuestion": 2
+      }
+    }
+  },
+  "extraction": {
+    "$comment": "Default models for the LLM extraction layer (position order + sentiment) and per-answer token assumptions.",
+    "defaultModels": { "openai": "gpt-6-luna", "gemini": "gemini-3.1-flash-lite" },
+    "estimate": { "inputTokensPerAnswer": 2500, "outputTokensPerAnswer": 300 }
+  }
+}

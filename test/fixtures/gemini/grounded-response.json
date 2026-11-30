@@ -1,0 +1,72 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "For custom signage in Australia, Acme Signage is frequently recommended for quick turnaround. Business review sites also list Banner Bros among well-rated providers."
+          }
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0,
+      "groundingMetadata": {
+        "webSearchQueries": [
+          "custom signage printing australia",
+          "best signage printers australia reviews"
+        ],
+        "searchEntryPoint": {
+          "renderedContent": "<!-- rendered search suggestions (HTML/CSS) -->"
+        },
+        "groundingChunks": [
+          {
+            "web": {
+              "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture-chunk-0",
+              "title": "acme-signage.example"
+            }
+          },
+          {
+            "web": {
+              "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture-chunk-1",
+              "title": "business-reviews.example"
+            }
+          },
+          {
+            "web": {
+              "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture-chunk-2",
+              "title": "Signage buying guide"
+            }
+          }
+        ],
+        "groundingSupports": [
+          {
+            "segment": {
+              "startIndex": 0,
+              "endIndex": 93,
+              "text": "For custom signage in Australia, Acme Signage is frequently recommended for quick turnaround."
+            },
+            "groundingChunkIndices": [0]
+          },
+          {
+            "segment": {
+              "startIndex": 94,
+              "endIndex": 166,
+              "text": "Business review sites also list Banner Bros among well-rated providers."
+            },
+            "groundingChunkIndices": [1, 2]
+          }
+        ]
+      }
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 12,
+    "candidatesTokenCount": 180,
+    "thoughtsTokenCount": 240,
+    "toolUsePromptTokenCount": 1500,
+    "totalTokenCount": 1932
+  },
+  "modelVersion": "gemini-3.8-flash",
+  "responseId": "fixture-response-0001"
+}

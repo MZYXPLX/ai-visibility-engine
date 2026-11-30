@@ -3,12 +3,14 @@
  * Later steps add the scan worker and the MCP endpoint to this same process.
  */
 import { buildServer } from './api/server.js';
+import { loadDotEnvIfPresent } from './config/dotenv.js';
 import { loadEnv } from './config/env.js';
 import type { AppContext } from './context.js';
 import { createDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { createLogger } from './logger.js';
 
+loadDotEnvIfPresent();
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
 const handle = createDb(env.DATABASE_URL);

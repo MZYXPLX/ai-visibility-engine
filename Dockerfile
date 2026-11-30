@@ -17,6 +17,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 # Committed SQL migrations, applied on start when MIGRATE_ON_START=true (the default).
 COPY drizzle ./drizzle
+# Prices, default models and estimate assumptions (see config/pricing.json).
+COPY config ./config
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
