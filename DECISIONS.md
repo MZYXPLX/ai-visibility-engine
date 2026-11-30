@@ -594,9 +594,8 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
 - **Status:** `completed` (no failed answers), `partial` (some failed), `failed` (none succeeded; `error` says how
   many failed). `actual_cost_usd` = Σ answers.cost_usd + Σ extractions.cost_usd for the scan.
 - **Spend guard during the run:** before each call, if what the scan has already spent reaches `MAX_SCAN_COST_USD`,
-  the call is skipped and stored as a failed answer ("MAX_SCAN_COST_USD was reached during the scan"). This protects
-  against an estimate that was badly low. Calls already in flight finish, so the overshoot is at most one batch of
-  concurrent calls.
+  the call is skipped. This protects against an estimate that was badly low. **Changed in D53:** skipped calls are
+  no longer stored as failed answers.
 - **Seams for later features (not built):**
   - **Webhooks:** subscribe to `ctx.events` `scan.finished` `{ scanId, brandId, seq, status, actualCostUsd }`.
   - **Scheduled scans:** call `runScan(ctx, { brandId, triggeredBy })`, after adding a `schedule` value to
@@ -618,3 +617,31 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   no way to edit wording (D10). Category and tags are also fixed at creation in the MVP. Deactivating is idempotent.
 - **Zod schemas** for these inputs come in step 5, together with REST and MCP, which share them. That's also where an
   alias can be given as a plain string as shorthand.
+
+## D53. Calls skipped at the cost cap are recorded as skips, not errors (Abdullah)
+
+- **What:** when a scan's actual spend reaches `MAX_SCAN_COST_USD` part-way through, each remaining call is stored as
+  an answer row with `skip_reason = 'cost_cap'`, `error = NULL` and no text (migration `0003_cost_cap_skips`).
+  The scan gets `stop_reason = 'cost_cap'`.
+  - **Status:** `get_scan_status` returns `stopReason: "cost_cap"` and `progress.skipped` (next to `answered` and
+    `failed`). The scan ends `partial` when some answers succeeded, or `failed` when none did, in which case `error`
+    says how many failed and how many were skipped. The `scan.finished` event carries `stopReason` too.
+  - **Metrics:** skipped answers are left out of every denominator, as failed answers are, and are counted in
+    `answers.skipped` instead of `answers.errored`.
+  - **Resume:** a resumed scan does not retry skipped pairs. The cap was reached; a new scan asks again.
+- **Status value:** `status` keeps its five values, and the stop is shown by `stopReason` instead of a new status
+  such as `stopped_at_cap`. `status` says how the answers turned out, and `stopReason` says why the scan ended
+  early. The two are independent: a scan can have both failures and a cap stop. A new status value would also have
+  to be added to every "finished scan" check (metrics scan selection, change vs previous, brand summaries).
+  `stop_reason` is an enum so a later reason (for example a cancelled scan) can be added.
+- **Bug fixed with it:** the spend check used to run before a call waited for its provider's concurrency slot. Every
+  call was queued at once, so the check only saw money spent before the run (a resumed scan), never spend during it.
+  The runner now keeps a per-scan queue for each engine, as wide as the provider's concurrency limit
+  (`AnswerEngine.concurrency`, set by the registry; the mock takes 1). The check runs when a call leaves the queue,
+  so the overshoot is at most the calls already in flight.
+- **Tests:** `test/e2e/scans.test.ts` covers both cases. In one, spend already at the cap before the run gives 3
+  skips. In the other, the cap is lowered after the scan is accepted, so 2 calls are made and 2 are skipped. That
+  test checks the status, the event and that metrics count only the 2 analysed answers. `test/unit/metrics.test.ts`
+  checks that skipped rows change no rate.
+- **Alternatives:** keep storing skips as errors with a fixed message, which counts them as outages in `errored`. A
+  `status` value for the cap stop, discussed above.

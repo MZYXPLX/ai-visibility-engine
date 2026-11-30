@@ -34,7 +34,8 @@ export const engineIdEnum = pgEnum('engine_id', ['openai', 'gemini', 'perplexity
 
 /**
  * queued → running → completed | partial | failed.
- * partial = at least one answer succeeded and at least one failed; failed = no answer succeeded.
+ * partial = at least one answer succeeded and at least one failed or was skipped;
+ * failed = no answer succeeded. `scans.stop_reason` says when the scan stopped at the cost cap.
  */
 export const scanStatusEnum = pgEnum('scan_status', [
   'queued',
@@ -53,6 +54,15 @@ export const sentimentEnum = pgEnum('sentiment', [
   'negative',
   'not_mentioned',
 ]);
+
+/**
+ * Why an answer row holds no answer although the call did not fail: the runner chose not to make
+ * the call. `cost_cap` = the scan's actual spend reached MAX_SCAN_COST_USD first (D53).
+ */
+export const answerSkipReasonEnum = pgEnum('answer_skip_reason', ['cost_cap']);
+
+/** Why a scan stopped before asking everything. NULL = it asked every pair. */
+export const scanStopReasonEnum = pgEnum('scan_stop_reason', ['cost_cap']);
 
 export const jobStatusEnum = pgEnum('job_status', ['queued', 'running', 'done', 'failed']);
 
@@ -197,6 +207,8 @@ export const scans = pgTable(
     triggeredBy: triggeredByEnum('triggered_by').notNull(),
     /** Set when the whole scan failed for a reason not tied to one answer. */
     error: text('error'),
+    /** Set when the scan stopped before asking every pair (`cost_cap`: spend reached the cap). */
+    stopReason: scanStopReasonEnum('stop_reason'),
     createdAt: createdAt(),
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
@@ -222,7 +234,7 @@ export const answers = pgTable(
     model: text('model').notNull(),
     /** 0 in the MVP. Repeated samples per question (later) use 1, 2, … */
     sampleIndex: integer('sample_index').notNull().default(0),
-    /** The answer text exactly as returned. NULL only when the call failed. */
+    /** The answer text exactly as returned. NULL when the call failed or was skipped. */
     rawText: text('raw_text'),
     citations: jsonb('citations').$type<Citation[]>().notNull().default([]),
     /** Search queries the engine ran, when the provider reports them. */
@@ -242,6 +254,11 @@ export const answers = pgTable(
     costUsd: usd('cost_usd').notNull().default(0),
     /** Error message when the call failed after retries. The scan then ends as `partial`. */
     error: text('error'),
+    /**
+     * Set when the call was deliberately not made (not an error): `cost_cap` = the scan's spend
+     * had reached MAX_SCAN_COST_USD. Skipped answers are excluded from metric denominators.
+     */
+    skipReason: answerSkipReasonEnum('skip_reason'),
     createdAt: createdAt(),
   },
   (t) => [

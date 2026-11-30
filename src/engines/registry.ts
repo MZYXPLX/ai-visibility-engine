@@ -142,6 +142,7 @@ export function withConcurrencyLimit(engine: AnswerEngine, concurrency: number):
   return {
     id: engine.id,
     model: engine.model,
+    concurrency,
     estimateCostUsd: (n) => engine.estimateCostUsd(n),
     ask: (question, opts) => limit(() => engine.ask(question, opts)),
   };

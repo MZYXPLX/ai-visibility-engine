@@ -10,7 +10,7 @@ import { addCompetitors, createBrand, getBrand, listBrands } from '../../src/ser
 import { getMetrics } from '../../src/services/metrics.js';
 import * as questionService from '../../src/services/questions.js';
 import { estimateScanCost, getScanStatus, runScan } from '../../src/services/scans.js';
-import { COST_CAP_REACHED, runScanJob } from '../../src/scans/runner.js';
+import { runScanJob } from '../../src/scans/runner.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 
 const QUESTIONS = [
@@ -278,7 +278,44 @@ describe('run_scan', () => {
     });
     await t.worker.drain();
     const rows = await t.ctx.db.select().from(answers).where(eq(answers.scanId, s.scanId));
-    expect(rows.filter((r) => r.error === COST_CAP_REACHED)).toHaveLength(3);
-    expect((await getScanStatus(t.ctx, s.scanId)).status).toBe('partial');
+    const skipped = rows.filter((r) => r.skipReason === 'cost_cap');
+    expect(skipped).toHaveLength(3);
+    expect(skipped.every((r) => r.error === null && r.rawText === null)).toBe(true);
+    expect(await getScanStatus(t.ctx, s.scanId)).toMatchObject({
+      status: 'partial',
+      stopReason: 'cost_cap',
+      progress: { expectedAnswers: 4, answered: 1, failed: 0, skipped: 3 },
+      error: null,
+    });
+  });
+
+  it('skips the remaining calls when spend reaches the cap mid-run, and keeps them out of metrics', async () => {
+    // The estimate ($1 × 4 = $4) fits a $10 cap, so the scan is accepted...
+    const { t, brand } = await setup({ MOCK_COST_PER_CALL_USD: '1', MAX_SCAN_COST_USD: '10' });
+    const finished: unknown[] = [];
+    t.ctx.events.on('scan.finished', (e) => finished.push(e));
+    const s = await runScan(t.ctx, { brandId: brand.id, triggeredBy: 'api' });
+    // ...then the cap drops to $2 before the worker runs (standing in for an estimate that was
+    // too low). The mock engine takes one call at a time, so the check runs before each call.
+    t.ctx.env.MAX_SCAN_COST_USD = 2;
+    await t.worker.drain();
+
+    const status = await getScanStatus(t.ctx, s.scanId);
+    expect(status).toMatchObject({
+      status: 'partial',
+      stopReason: 'cost_cap',
+      progress: { expectedAnswers: 4, answered: 2, failed: 0, skipped: 2 },
+      actualCostUsd: 2,
+      error: null,
+    });
+    expect(finished).toEqual([
+      expect.objectContaining({ status: 'partial', stopReason: 'cost_cap', actualCostUsd: 2 }),
+    ]);
+
+    const metrics = await getMetrics(t.ctx.db, { brandId: brand.id, scanId: s.scanId });
+    const m = metrics.scans[0]!.metrics;
+    expect(m.answers).toMatchObject({ total: 4, analysed: 2, errored: 0, skipped: 2 });
+    // Rates are over the 2 analysed answers only.
+    expect(m.byEngine).toEqual([expect.objectContaining({ engine: 'mock', analysed: 2 })]);
   });
 });

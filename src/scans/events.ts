@@ -9,6 +9,8 @@ export interface ScanFinishedEvent {
   scanId: string;
   brandId: string;
   seq: number;
+  /** 'cost_cap' when the scan stopped because spend reached MAX_SCAN_COST_USD. */
+  stopReason: 'cost_cap' | null;
   status: Extract<Scan['status'], 'completed' | 'partial' | 'failed'>;
   actualCostUsd: number;
 }

@@ -26,6 +26,9 @@ Every rate uses **analysed answers** as its denominator: answers that succeeded 
 
 - **Failed calls** (timeouts, provider errors) are excluded and counted in `answers.errored`, so an outage never
   looks like a drop in visibility. A scan with failures ends as `partial`.
+- **Calls skipped at the cost cap** are excluded and counted in `answers.skipped`. If a scan's actual spend reaches
+  `MAX_SCAN_COST_USD` part-way through (the estimate was too low), the remaining calls are not made. They are not
+  errors: the scan ends `partial` with `stopReason: "cost_cap"`, and its status shows them in `progress.skipped`.
 - **Answers not extracted yet** are excluded and counted in `answers.notExtracted`.
 - When nothing could be analysed, rates are `null`, not 0.
 

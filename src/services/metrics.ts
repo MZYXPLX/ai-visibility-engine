@@ -171,6 +171,7 @@ export async function loadRows(
       id: answers.id,
       engine: answers.engine,
       error: answers.error,
+      skipReason: answers.skipReason,
       searched: answers.searched,
     })
     .from(answers)
@@ -194,6 +195,7 @@ export async function loadRows(
   return rows.map((r) => ({
     engine: r.engine,
     error: r.error,
+    skipReason: r.skipReason,
     searched: r.searched,
     extraction: latest.get(r.id) ?? null,
   }));

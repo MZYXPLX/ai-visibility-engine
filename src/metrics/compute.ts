@@ -4,7 +4,8 @@
  *
  * Denominators: only "analysed" answers count, meaning answers that succeeded and have an
  * extraction. Failed answers are excluded and reported in `answers.errored`, so an outage
- * never looks like a drop in visibility.
+ * never looks like a drop in visibility. Calls skipped at the cost cap are excluded the same way
+ * and reported in `answers.skipped` (D53).
  *
  * Share of voice counts answers, not occurrences (D9): each entity is either in an answer or
  * not. Top cited domains count answers too: a domain cited three times in one answer counts once.
@@ -22,6 +23,8 @@ export interface MetricsAnswerRow {
   engine: EngineId;
   /** Set when the call failed; the answer is then excluded from every rate. */
   error: string | null;
+  /** Set when the call was not made (cost cap); excluded from every rate, not an error. */
+  skipReason: 'cost_cap' | null;
   searched: boolean;
   /** Latest extraction for the answer; null if extraction has not run. */
   extraction: MetricsExtraction | null;
@@ -58,6 +61,8 @@ export interface ScanMetrics {
     analysed: number;
     /** Failed calls, excluded from the rates. */
     errored: number;
+    /** Calls not made because the scan stopped at the cost cap, excluded from the rates. */
+    skipped: number;
     /** Succeeded but not extracted yet, excluded from the rates. */
     notExtracted: number;
     /** Analysed answers where the engine did not run a web search. */
@@ -105,7 +110,7 @@ const mean = (values: number[]) =>
 function analysedOnly(rows: readonly MetricsAnswerRow[]) {
   return rows.filter(
     (r): r is MetricsAnswerRow & { extraction: MetricsExtraction } =>
-      r.error === null && r.extraction !== null,
+      r.error === null && r.skipReason === null && r.extraction !== null,
   );
 }
 
@@ -129,6 +134,7 @@ export function computeMetrics(
 ): ScanMetrics {
   const analysed = analysedOnly(rows);
   const errored = rows.filter((r) => r.error !== null).length;
+  const skipped = rows.filter((r) => r.error === null && r.skipReason !== null).length;
 
   // Share of voice: answers mentioning each entity.
   const brandAnswers = analysed.filter((r) => r.extraction.brandMentioned).length;
@@ -185,7 +191,8 @@ export function computeMetrics(
       total: rows.length,
       analysed: analysed.length,
       errored,
-      notExtracted: rows.length - analysed.length - errored,
+      skipped,
+      notExtracted: rows.length - analysed.length - errored - skipped,
       notSearched: analysed.filter((r) => !r.searched).length,
     },
     ...coreRates(analysed),

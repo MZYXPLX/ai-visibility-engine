@@ -11,10 +11,14 @@
  *      `actual_cost_usd` = answers + extractions. Emit `scan.finished`.
  *
  * Safety net: if the money already spent in this scan reaches MAX_SCAN_COST_USD (the estimate
- * was too low), the remaining calls are not made; they are stored as failed answers and the
- * scan ends `partial`. Calls already in flight finish.
+ * was too low), the remaining calls are not made. They are stored as skipped answers
+ * (`skip_reason = 'cost_cap'`, not errors), the scan ends `partial` with
+ * `stop_reason = 'cost_cap'`, and metrics leave them out of every denominator (D53). The check
+ * runs right before each call (calls wait in a per-engine queue sized to the provider's
+ * concurrency), so the overshoot is at most the calls already in flight.
  */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import pLimit, { type LimitFunction } from 'p-limit';
 import type { AppContext } from '../context.js';
 import {
   answers,
@@ -31,8 +35,6 @@ import {
 import { roundUsd } from '../engines/pricing.js';
 import type { AnswerEngine, EngineId } from '../engines/types.js';
 import type { ScanFinishedEvent } from './events.js';
-
-export const COST_CAP_REACHED = 'Not asked: MAX_SCAN_COST_USD was reached during the scan';
 
 const FINISHED: Scan['status'][] = ['completed', 'partial', 'failed'];
 
@@ -64,24 +66,44 @@ export async function runScanJob(ctx: AppContext, scanId: string): Promise<void>
   // Answers stored before a crash but not yet extracted.
   await run.extractMissing(existing);
 
+  // One queue per engine for this scan, as wide as the provider's own limit: a call leaves the
+  // queue only when a slot is free, so the spend check below sees everything spent so far.
+  const queues = new Map<EngineId, LimitFunction>();
+  const queueFor = (engine: AnswerEngine) => {
+    let queue = queues.get(engine.id);
+    if (!queue) {
+      queue = pLimit(Math.max(1, engine.concurrency ?? 1));
+      queues.set(engine.id, queue);
+    }
+    return queue;
+  };
+  let capLogged = false;
+
   const tasks: Promise<void>[] = [];
   for (const q of qs) {
     for (const engineId of scan.engines) {
       if (done.has(pairKey(q.id, engineId))) continue;
-      const engine = engines.get(engineId);
+      const slot = engines.get(engineId);
+      if (!slot.ok) {
+        tasks.push(run.storeFailure(q.id, engineId, slot.model, slot.reason));
+        continue;
+      }
+      const engine = slot.engine;
       tasks.push(
-        (async () => {
-          if (!engine.ok) {
-            await run.storeFailure(q.id, engineId, engine.model, engine.reason);
-            return;
-          }
+        queueFor(engine)(async () => {
           if (spentUsd >= ctx.env.MAX_SCAN_COST_USD) {
-            await run.storeFailure(q.id, engineId, engine.engine.model, COST_CAP_REACHED);
+            if (!capLogged) {
+              capLogged = true;
+              log.warn(
+                { spentUsd: roundUsd(spentUsd), maxScanCostUsd: ctx.env.MAX_SCAN_COST_USD },
+                'cost cap reached during the scan; remaining calls are skipped',
+              );
+            }
+            await run.storeSkip(q.id, engineId, engine.model, 'cost_cap');
             return;
           }
-          const cost = await run.askAndStore(q.id, q.text, engine.engine);
-          spentUsd += cost;
-        })(),
+          spentUsd += await run.askAndStore(q.id, q.text, engine);
+        }),
       );
     }
   }
@@ -167,6 +189,26 @@ class ScanRun {
     }
   }
 
+  /** Stores a call the runner chose not to make. Not an error: excluded from metrics. */
+  async storeSkip(
+    questionId: string,
+    engine: EngineId,
+    model: string,
+    reason: NonNullable<Answer['skipReason']>,
+  ): Promise<void> {
+    await this.ctx.db
+      .insert(answers)
+      .values({
+        scanId: this.scan.id,
+        questionId,
+        engine,
+        model,
+        skipReason: reason,
+        searched: false,
+      })
+      .onConflictDoNothing();
+  }
+
   async storeFailure(
     questionId: string,
     engine: EngineId,
@@ -190,7 +232,9 @@ class ScanRun {
 
   /** Extracts stored, successful answers that have no extraction yet (resume after a crash). */
   async extractMissing(existing: Answer[]): Promise<void> {
-    const ok = existing.filter((a) => a.error === null && a.rawText !== null);
+    const ok = existing.filter(
+      (a) => a.error === null && a.skipReason === null && a.rawText !== null,
+    );
     if (ok.length === 0) return;
     const extracted = await this.ctx.db
       .select({ answerId: extractions.answerId })
@@ -251,33 +295,45 @@ async function scanCostSoFar(ctx: AppContext, scanId: string): Promise<number> {
   return Number(a?.total ?? 0) + Number(e?.total ?? 0);
 }
 
-/** Sets the final status and actual cost from what is stored. */
+/**
+ * Sets the final status, stop reason and actual cost from what is stored.
+ * completed = every pair answered; partial = some answered, some failed or skipped;
+ * failed = none answered.
+ */
 export async function finishScan(ctx: AppContext, scanId: string): Promise<ScanFinishedEvent> {
   const [counts] = await ctx.db
     .select({
-      ok: sql<number>`count(*) filter (where ${answers.error} is null)`,
+      ok: sql<number>`count(*) filter (where ${answers.error} is null and ${answers.skipReason} is null)`,
       failed: sql<number>`count(*) filter (where ${answers.error} is not null)`,
+      skipped: sql<number>`count(*) filter (where ${answers.skipReason} is not null)`,
     })
     .from(answers)
     .where(eq(answers.scanId, scanId));
   const ok = Number(counts?.ok ?? 0);
   const failed = Number(counts?.failed ?? 0);
+  const skipped = Number(counts?.skipped ?? 0);
   const status: ScanFinishedEvent['status'] =
-    ok === 0 ? 'failed' : failed > 0 ? 'partial' : 'completed';
+    ok === 0 ? 'failed' : failed + skipped > 0 ? 'partial' : 'completed';
+  const stopReason = skipped > 0 ? ('cost_cap' as const) : null;
   const actualCostUsd = roundUsd(await scanCostSoFar(ctx, scanId));
+  const noneSucceeded = [
+    `${failed} failed`,
+    ...(skipped > 0 ? [`${skipped} skipped at the cost cap`] : []),
+  ].join(', ');
 
   const [scan] = await ctx.db
     .update(scans)
     .set({
       status,
+      stopReason,
       actualCostUsd,
       finishedAt: sql`now()`,
-      error: ok === 0 ? `No answer succeeded (${failed} failed)` : null,
+      error: ok === 0 ? `No answer succeeded (${noneSucceeded})` : null,
     })
     .where(eq(scans.id, scanId))
     .returning();
   if (!scan) throw new Error(`Scan ${scanId} not found`);
-  return { scanId, brandId: scan.brandId, seq: scan.seq, status, actualCostUsd };
+  return { scanId, brandId: scan.brandId, seq: scan.seq, status, stopReason, actualCostUsd };
 }
 
 /** Marks a scan failed when its job ran out of attempts (e.g. the database kept failing). */
@@ -301,6 +357,7 @@ export async function markScanFailed(
       brandId: scan.brandId,
       seq: scan.seq,
       status: 'failed',
+      stopReason: scan.stopReason,
       actualCostUsd: scan.actualCostUsd ?? 0,
     });
   }

@@ -38,6 +38,11 @@ export interface AnswerEngine {
   readonly id: EngineId;
   /** Model this engine will request. */
   readonly model: string;
+  /**
+   * Most calls this engine takes at once (set by the registry's limiter). The runner asks at most
+   * this many per scan at a time, so its spend check runs right before each call. Default 1.
+   */
+  readonly concurrency?: number | undefined;
   /** Ask one question with web search on. Throws on failure (after the adapter's retries). */
   ask(question: string, opts: AskOptions): Promise<RawAnswer>;
   /** Estimated cost of asking `questionCount` questions, before any call is made. */

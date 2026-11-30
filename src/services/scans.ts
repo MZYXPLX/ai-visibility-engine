@@ -233,11 +233,19 @@ export interface ScanStatus {
   status: Scan['status'];
   engines: EngineId[];
   questionCount: number;
+  /**
+   * Why the scan stopped before asking every pair. 'cost_cap' = the actual spend reached
+   * MAX_SCAN_COST_USD mid-scan; the calls not made are counted in progress.skipped.
+   */
+  stopReason: 'cost_cap' | null;
   progress: {
     /** questions × engines */
     expectedAnswers: number;
     answered: number;
+    /** Calls that failed after retries. */
     failed: number;
+    /** Calls not made because the scan stopped at the cost cap (not errors). */
+    skipped: number;
   };
   estimatedCostUsd: number;
   /** Set when the scan finishes. */
@@ -253,22 +261,25 @@ export async function getScanStatus(ctx: AppContext, scanId: string): Promise<Sc
   const scan = await ctx.db.query.scans.findFirst({ where: eq(scans.id, scanId) });
   if (!scan) throw new AppError('not_found', `Scan ${scanId} not found`);
   const [counts] = await ctx.db
-    .select({ total: count(), failed: count(answers.error) })
+    .select({ total: count(), failed: count(answers.error), skipped: count(answers.skipReason) })
     .from(answers)
     .where(eq(answers.scanId, scanId));
   const total = counts?.total ?? 0;
   const failed = counts?.failed ?? 0;
+  const skipped = counts?.skipped ?? 0;
   return {
     scanId: scan.id,
     brandId: scan.brandId,
     seq: scan.seq,
     status: scan.status,
+    stopReason: scan.stopReason,
     engines: scan.engines,
     questionCount: scan.questionCount,
     progress: {
       expectedAnswers: scan.questionCount * scan.engines.length,
-      answered: total - failed,
+      answered: total - failed - skipped,
       failed,
+      skipped,
     },
     estimatedCostUsd: scan.estimatedCostUsd,
     actualCostUsd: scan.actualCostUsd,

@@ -31,7 +31,7 @@ function row(
   extraction: MetricsExtraction | null,
   more: Partial<MetricsAnswerRow> = {},
 ): MetricsAnswerRow {
-  return { engine: 'openai', error: null, searched: true, extraction, ...more };
+  return { engine: 'openai', error: null, skipReason: null, searched: true, extraction, ...more };
 }
 
 // Five answers: 3 analysed on openai, 1 analysed on gemini, 1 failed, 1 not yet extracted.
@@ -80,9 +80,20 @@ describe('computeMetrics', () => {
       total: 6,
       analysed: 4,
       errored: 1,
+      skipped: 0,
       notExtracted: 1,
       notSearched: 1,
     });
+  });
+
+  it('leaves calls skipped at the cost cap out of every denominator, counted apart from errors', () => {
+    const skippedRow = row(null, { skipReason: 'cost_cap', searched: false });
+    const withSkips = computeMetrics([...rows, skippedRow, skippedRow], subject);
+    expect(withSkips.answers).toEqual({ ...m.answers, total: 8, skipped: 2 });
+    expect(withSkips.mentionRate).toBe(m.mentionRate);
+    expect(withSkips.citationRate).toBe(m.citationRate);
+    expect(withSkips.shareOfVoice).toEqual(m.shareOfVoice);
+    expect(withSkips.byEngine).toEqual(m.byEngine);
   });
 
   it('computes mention rate, average position and citation rate', () => {
