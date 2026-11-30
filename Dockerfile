@@ -19,6 +19,8 @@ COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
 # Prices, default models and estimate assumptions (see config/pricing.json).
 COPY config ./config
+# Example brand setup, loaded with: docker compose exec app node dist/cli/seed-example.js
+COPY examples ./examples
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \

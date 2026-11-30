@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "tsx src/cli/smoke.ts",
+    "seed:example": "tsx src/cli/seed-example.ts",
     "mcp:stdio": "tsx src/cli/mcp-stdio.ts"
   },
   "dependencies": {

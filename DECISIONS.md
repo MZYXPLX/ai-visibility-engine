@@ -550,7 +550,7 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   `maxScanCostUsd`, `withinCap`, `unavailableEngines` and a `basis` note naming the pricing file date.
   `run_scan` computes the same estimate and refuses with `cost_cap_exceeded` (HTTP 422). The full estimate is in
   `details`, so an agent can see which line to cut.
-- **Checked:** with the committed prices, 50 questions on all three engines come to about $12.46 including $0.06 of
+- **Checked:** with the committed prices, 50 questions on all three engines come to about $12.44 (corrected in D63) including $0.06 of
   extraction, which is under the $15 default. A test checks this without making any calls.
 
 ## D49. Starting a scan
@@ -790,3 +790,47 @@ undefined`) and a plain JSON response (`enableJsonResponse`). Any replica can an
 - **PGlite caveat:** PGlite is single-process. The stdio server and `npm run dev` must not open the same PGlite
   directory at once, so the docs give stdio its own (`pglite://./data/pglite-stdio`). With Postgres
   (`docker compose`), both share one database and the job queue (D50) keeps their workers from running a scan twice.
+
+## D61. `npm run seed:example` loads a setup file through the service layer
+
+- **What:** `src/seed/example.ts` reads a brand setup file (`examples/vivid-ads.json` by default, or a path given as
+  the first argument), validates it with the same zod schemas as `create_brand`, `add_competitors` and
+  `add_questions`, and writes it through the services in one transaction. Keys starting with `$` are notes and are
+  dropped first. `src/cli/seed-example.ts` is the entry point: `npm run seed:example` from source, or
+  `node dist/cli/seed-example.js` (the Docker image now copies `examples/`). It applies migrations first, like the
+  server, so it works on a fresh database, and needs no `API_KEY`.
+- **Safe to run again:** an existing brand with the same name is reused and **not changed**, competitors already
+  present (by name) are left alone, and questions already active are skipped. A second run reports "0 added".
+  Changing an existing brand's domains or aliases is not something a seed should do silently.
+- **PGlite caveat:** PGlite is single-process, so stop `npm run dev` before seeding the same PGlite folder. With
+  Postgres it can run at any time.
+- **Alternatives:** seed through the REST API of a running server (needs the server up and the key, and doesn't work
+  for a fresh Docker-less setup without starting the server first). A SQL seed file (bypasses validation and the
+  domain normalisation).
+
+## D62. With `TEST_DATABASE_URL`, each test app gets its own temporary Postgres database
+
+- **What:** `test/helpers/test-app.ts` creates a database named `ave_test_<uuid>` next to the one in
+  `TEST_DATABASE_URL`, runs the migrations there, and drops it (`WITH (FORCE)`) when the test app closes.
+- **Why:** with PGlite every test app has its own in-memory database. Pointed at one shared Postgres, test files
+  running in parallel would see each other's rows (several create a brand named "Vivid Ads", which must be unique),
+  so the D11 run against the Docker Postgres would fail for reasons unrelated to Postgres. A database per test app
+  keeps the suite identical on both drivers.
+- **Needs:** a user allowed to create databases. The compose user is the Postgres superuser.
+- **Not yet run** against a real Postgres: Docker was not installed on the build machine (D63).
+- **Alternatives:** run files one at a time and truncate between them (slower, and still order-dependent); a
+  schema per test (Drizzle's migrations and queries assume `public`).
+
+## D63. Step 7: docs, and the Docker check left for Abdullah
+
+- **Docker not installed:** the fresh-clone `docker compose up` check and the e2e run against the compose Postgres
+  (D11) could not be run on the build machine. Everything is prepared, and `docs/handover.md` has the exact commands
+  (PowerShell and Linux) and a status table marking both as not yet run. Changes made for Docker in this step:
+  `examples/` is copied into the image (for the seed script), and test isolation for Postgres (D62).
+- **Real agent over MCP:** not yet done; marked in the same table, with the steps.
+- **Example responses in `docs/agents.md`** are real output from the built server with the mock engine, not
+  hand-written, so they match the schemas exactly.
+- **Running cost:** the engine's own estimate for 50 questions on all three engines is **$12.435** (OpenAI $8.80,
+  Gemini $3.075, Perplexity $0.50, extraction $0.06). D48's "about $12.46" rounded Gemini up to $0.062 per question.
+  The handover states about $12.44.
+- **Small fix:** the `estimate_scan_cost` summary said "1 engines"; it now uses singular and plural correctly.

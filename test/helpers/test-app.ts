@@ -3,8 +3,13 @@
  * engine and mock extractor, and a worker that is not started (tests call drain()/runOnce()).
  *
  * Uses in-memory PGlite by default. Set TEST_DATABASE_URL=postgres://… to run the same tests
- * against a real Postgres (e.g. the docker compose database); that database should be empty.
+ * against a real Postgres (e.g. the docker compose database). Each test app then gets its own
+ * throwaway database (created from that URL, dropped on close), so test files can run in
+ * parallel and never see each other's rows, exactly as with PGlite (D62). The URL's user needs
+ * permission to create databases; the compose user has it.
  */
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildServer } from '../../src/api/server.js';
 import { loadEnv } from '../../src/config/env.js';
@@ -31,10 +36,13 @@ export async function createTestApp(
   overrides: Record<string, string> = {},
   options: { httpDeps?: HttpDeps } = {},
 ): Promise<TestApp> {
+  const scratch = process.env.TEST_DATABASE_URL
+    ? await createScratchDatabase(process.env.TEST_DATABASE_URL)
+    : null;
   const env = loadEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
-    DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'pglite://memory',
+    DATABASE_URL: scratch?.url ?? 'pglite://memory',
     API_KEY: TEST_API_KEY,
     ENGINES: 'mock',
     EXTRACTOR_PROVIDER: 'mock',
@@ -61,6 +69,31 @@ export async function createTestApp(
       await worker.stop();
       await app.close();
       await handle.close();
+      await scratch?.drop();
     },
+  };
+}
+
+/** Creates an empty Postgres database next to the one in `baseUrl`, for one test app. */
+async function createScratchDatabase(
+  baseUrl: string,
+): Promise<{ url: string; drop(): Promise<void> }> {
+  const name = `ave_test_${randomUUID().replace(/-/g, '')}`;
+  const admin = async (sql: string) => {
+    const client = new pg.Client({ connectionString: baseUrl });
+    await client.connect();
+    try {
+      await client.query(sql);
+    } finally {
+      await client.end();
+    }
+  };
+  await admin(`CREATE DATABASE "${name}"`);
+  const url = new URL(baseUrl);
+  url.pathname = `/${name}`;
+  return {
+    url: url.toString(),
+    // FORCE (Postgres 13+) ends any connection a failed test left open.
+    drop: () => admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
   };
 }

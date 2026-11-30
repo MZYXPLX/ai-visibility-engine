@@ -1,6 +1,6 @@
 import { ScanEstimateOut, ScanRequestInput } from '../schemas/scans.js';
 import { estimateScanCost } from '../services/scans.js';
-import { defineOperation } from './types.js';
+import { defineOperation, plural } from './types.js';
 
 export const estimateScanCostOp = defineOperation({
   name: 'estimate_scan_cost',
@@ -15,5 +15,5 @@ export const estimateScanCostOp = defineOperation({
   output: ScanEstimateOut,
   run: (ctx, input) => estimateScanCost(ctx, input),
   summarize: (out) =>
-    `${out.questionCount} questions × ${out.engines.length} engines ≈ $${out.totalUsd.toFixed(2)} (cap $${out.maxScanCostUsd.toFixed(2)}): ${out.withinCap ? 'within the cap' : 'ABOVE the cap, run_scan would refuse'}.`,
+    `${plural(out.questionCount, 'question')} × ${plural(out.engines.length, 'engine')} ≈ $${out.totalUsd.toFixed(2)} (cap $${out.maxScanCostUsd.toFixed(2)}): ${out.withinCap ? 'within the cap' : 'ABOVE the cap, run_scan would refuse'}.`,
 });
