@@ -10,7 +10,8 @@ export const deactivateQuestionOp = defineOperation({
   description:
     'Stops asking a question in future scans. It is never deleted: past scans and their metrics keep it. Calling it again is harmless.',
   tag: 'questions',
-  mcp: false,
+  mcp: true,
+  readOnly: false,
   example: {
     brandId: '00000000-0000-4000-8000-000000000000',
     questionId: '00000000-0000-4000-8000-000000000001',

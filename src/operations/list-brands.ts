@@ -10,6 +10,7 @@ export const listBrandsOp = defineOperation({
     'Lists every brand the engine tracks, with its competitor and active-question counts and its latest scan. Start here to find a brandId.',
   tag: 'brands',
   mcp: true,
+  readOnly: true,
   example: {},
   input: z.strictObject({}),
   output: z.object({ brands: z.array(BrandSummaryOut) }),

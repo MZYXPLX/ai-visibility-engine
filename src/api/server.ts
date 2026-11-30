@@ -1,7 +1,8 @@
 /**
  * Builds the Fastify app: zod validation and serialisation, OpenAPI at /docs (when enabled),
  * bearer auth and a single error shape `{ error: { code, message, details? } }`. Route modules
- * are registered here; each one is a small plugin under src/api/routes.
+ * are registered here; each one is a small plugin under src/api/routes. MCP over Streamable HTTP
+ * is mounted at /mcp (src/mcp/http.ts) behind the same bearer auth.
  */
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -19,6 +20,7 @@ import { AppError } from '../errors.js';
 import { isAuthorized, isPublicPath } from './auth.js';
 import { healthRoutes } from './routes/health.js';
 import { v1Routes } from './routes/v1.js';
+import { mcpHttpRoutes } from '../mcp/http.js';
 
 export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   // pino's Logger is a superset of FastifyBaseLogger; widening keeps FastifyInstance at its default type.
@@ -64,6 +66,7 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   await routes.register(healthRoutes(ctx));
   await routes.register(v1Routes(ctx));
+  await app.register(mcpHttpRoutes(ctx));
 
   return app;
 }

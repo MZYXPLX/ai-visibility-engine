@@ -38,9 +38,11 @@ schemas validate REST and MCP input, serialise REST output and generate the Open
 2. Add schemas to `src/schemas/` if the input or output is new. Reuse `src/schemas/common.ts` for ids, engine lists,
    numbers and dates, so the same input works in a JSON body, a query string and an MCP call.
 3. Copy a small operation such as `src/operations/get-scan-status.ts`, then add it to `OPERATIONS` in
-   `src/operations/index.ts`. Set `mcp: true` to expose it as an MCP tool.
+   `src/operations/index.ts`. `mcp: true` exposes it as an MCP tool (`src/mcp/server.ts` registers it, with no other
+   change). Set `readOnly` honestly: agents use it to decide what they may call freely.
 4. Add one line to `V1_ROUTES` in `src/api/routes/v1.ts`. Path parameters (`:brandId`) must be fields of the input.
    The rest of the input comes from the query string for GET and the JSON body for POST.
-5. Add a test in `test/e2e/`. `test/e2e/rest.test.ts` checks that every operation has a route in the OpenAPI document.
+5. Add a test in `test/e2e/`. `test/e2e/rest.test.ts` checks that every operation has a route in the OpenAPI document,
+   and `test/e2e/mcp-http.test.ts` that every operation is an MCP tool.
 
 Full guide in step 7.

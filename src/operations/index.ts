@@ -1,6 +1,6 @@
 /**
  * Every operation the engine offers. REST registers all of them (src/api/routes/v1.ts); MCP
- * registers those with `mcp: true` (step 6). Add a new operation file here.
+ * registers those with `mcp: true` (src/mcp/server.ts). Add a new operation file here.
  */
 import { addCompetitorsOp } from './add-competitors.js';
 import { addQuestionsOp } from './add-questions.js';

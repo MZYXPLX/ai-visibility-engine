@@ -11,6 +11,7 @@ export const listQuestionsOp = defineOperation({
     'Lists a brand’s buyer questions, active ones by default. Use active "all" to include deactivated questions (kept for history).',
   tag: 'questions',
   mcp: true,
+  readOnly: true,
   example: { brandId: '00000000-0000-4000-8000-000000000000', category: 'banners' },
   input: z.strictObject({
     brandId: Id,

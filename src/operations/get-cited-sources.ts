@@ -9,6 +9,7 @@ export const getCitedSourcesOp = defineOperation({
     'Which websites the AI answers cite, most cited first, with the URLs behind each domain and which engines cited them. Each domain is labelled brand, competitor or null (third party). Default: the latest finished scan. Use domain to list every URL for one site. Counts are answers, not citations.',
   tag: 'insights',
   mcp: true,
+  readOnly: true,
   example: { brandId: '00000000-0000-4000-8000-000000000000', limit: 10 },
   input: CitedSourcesInput,
   output: CitedSourcesOut,

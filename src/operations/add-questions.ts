@@ -11,6 +11,7 @@ export const addQuestionsOp = defineOperation({
     'Adds buyer questions to a brand, as plain strings or { text, category, tags }. Write them the way a buyer would ask an AI assistant, and include the location ("in Melbourne"): Gemini results are not localised. Wording already active for the brand is skipped and reported, so resending a list is safe. Wording can never be edited: to change a question, deactivate it and add the new wording.',
   tag: 'questions',
   mcp: true,
+  readOnly: false,
   example: {
     brandId: '00000000-0000-4000-8000-000000000000',
     questions: [

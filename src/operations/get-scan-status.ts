@@ -11,6 +11,7 @@ export const getScanStatusOp = defineOperation({
     'Returns a scan’s status and progress. queued/running = not finished yet (poll again in a few seconds). completed = every question answered; partial = some answers failed or were skipped; failed = none succeeded. stopReason "cost_cap" means the scan stopped because actual spend reached MAX_SCAN_COST_USD.',
   tag: 'scans',
   mcp: true,
+  readOnly: true,
   example: { scanId: '00000000-0000-4000-8000-000000000002' },
   input: z.strictObject({ scanId: Id }),
   output: ScanStatusOut,

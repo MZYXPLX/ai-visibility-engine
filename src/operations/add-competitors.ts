@@ -10,7 +10,8 @@ export const addCompetitorsOp = defineOperation({
   description:
     'Adds competitors to an existing brand. All or nothing: a name that already exists for the brand fails the whole call with "conflict".',
   tag: 'brands',
-  mcp: false,
+  mcp: true,
+  readOnly: false,
   example: {
     brandId: '00000000-0000-4000-8000-000000000000',
     competitors: [{ name: 'Competitor Two', domains: ['competitor-two.example'] }],

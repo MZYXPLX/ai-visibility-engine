@@ -1,6 +1,6 @@
 /**
  * An operation is one thing the engine can do, defined once and exposed twice: as a REST route
- * (src/api/routes/v1.ts) and as an MCP tool (step 6). Each operation file holds:
+ * (src/api/routes/v1.ts) and as an MCP tool (src/mcp/server.ts). Each operation file holds:
  *
  *   - name         snake_case; the MCP tool name and the OpenAPI operationId
  *   - description  written for an AI agent: when to use it and what it returns
@@ -27,8 +27,12 @@ export interface Operation<I extends z.ZodObject = z.ZodObject, O extends z.ZodT
   description: string;
   /** OpenAPI tag. */
   tag: 'brands' | 'questions' | 'scans' | 'insights';
-  /** Exposed as an MCP tool (step 6). REST exposes every operation. */
+  /** Exposed as an MCP tool. REST exposes every operation. All 12 are exposed today (D58). */
   mcp: boolean;
+  /** Changes nothing (MCP readOnlyHint), so agents may call it freely. */
+  readOnly: boolean;
+  /** Reaches outside the engine: calls external AI engines and spends money (MCP openWorldHint). */
+  openWorld?: boolean;
   example: z.input<I>;
   input: I;
   output: O;

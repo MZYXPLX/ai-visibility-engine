@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "tsx src/cli/smoke.ts"
+    "smoke": "tsx src/cli/smoke.ts",
+    "mcp:stdio": "tsx src/cli/mcp-stdio.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",

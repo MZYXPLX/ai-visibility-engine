@@ -629,7 +629,7 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   - **Metrics:** skipped answers are left out of every denominator, as failed answers are, and are counted in
     `answers.skipped` instead of `answers.errored`.
   - **Resume:** a resumed scan does not retry skipped pairs. The cap was reached; a new scan asks again.
-- **Status value:** `status` keeps its five values, and the stop is shown by `stopReason` instead of a new status
+- **Status value (confirmed in D57):** `status` keeps its five values, and the stop is shown by `stopReason` instead of a new status
   such as `stopped_at_cap`. `status` says how the answers turned out, and `stopReason` says why the scan ended
   early. The two are independent: a scan can have both failures and a cap stop. A new status value would also have
   to be added to every "finished scan" check (metrics scan selection, change vs previous, brand summaries).
@@ -684,9 +684,7 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   so an agent must be able to set up competitors when it creates the brand. If any competitor is rejected, the brand
   isn't created either, so a retry doesn't hit "name already exists". `add_competitors` stays as a REST route for
   later additions.
-- **MCP exposure (step 6):** the spec's nine tools are marked `mcp: true`. `get_brand`, `add_competitors` and
-  `deactivate_question` are REST-only for now, because the spec calls the MCP server minimal. Exposing them is a
-  one-word change (`mcp: true`). **For Abdullah to confirm.**
+- **MCP exposure:** all 12 operations are MCP tools. **Resolved in D58.**
 - **Status codes:** 200, with 201 for created brands and competitors and 202 for a queued scan. `add_questions`
   returns 200 because some questions may be skipped as duplicates.
 - **Errors:** one shape, `{ error: { code, message, details? } }`. The codes and statuses are `validation_error` 400,
@@ -727,3 +725,68 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   `unknownDomainCitations`, not under any domain.
 - **Gemini URLs** are the provider's redirect links, because that is what the API returns (D25). The domain shown is
   the source's.
+
+## D57. A cost-cap stop is a separate `stopReason`, not a status value (Abdullah)
+
+- **What:** confirmed as built in D53. `status` keeps its five values (queued, running, completed, partial, failed),
+  and a scan that stopped at the cost cap has `stopReason: "cost_cap"` and `progress.skipped`.
+- **Why:** `status` says how the answers turned out, and `stopReason` says why the scan ended early. A new status
+  value would have to be added to every "finished scan" check.
+
+## D58. Every operation is an MCP tool (Abdullah)
+
+- **What:** all 12 operations are MCP tools, including `get_brand`, `add_competitors` and `deactivate_question`, which
+  D55 had left REST-only. MCP and REST now offer the same operations.
+- **Why:** Vivid Ads' agents are the main users. An agent should be able to maintain competitors and retire questions
+  without falling back to REST.
+- **The `mcp` flag stays** on each operation (all `true`), so a future REST-only operation remains a one-word choice.
+
+## D59. MCP server: tools, results and the HTTP transport
+
+- **Tools:** `src/mcp/server.ts` registers every operation with `mcp: true` (all 12, D58) through the SDK's
+  `registerTool`, using the operation's name, its description with its example appended, and its zod input
+  schema. The SDK turns the schema into the tool's JSON Schema from the **input** side, so agents see the shorthands
+  (plain-string aliases and questions, comma-separated engines). The SDK validates arguments with the same schema
+  before the tool runs, and invalid input comes back as a tool error naming the field. Annotations: `readOnlyHint` from
+  the operation's `readOnly`, `openWorldHint` only on `run_scan` (it calls external engines and spends money), and
+  `destructiveHint: false` throughout (nothing is deleted).
+- **Results:** one text block. The first line is the operation's one-line summary, followed by the output as compact
+  JSON, encoded through the same zod output schema as REST, so MCP and REST return identical JSON (a test compares
+  them). There is no `structuredContent` or `outputSchema`. JSON Schema can't express the output's timestamps without
+  a second, string-typed copy of every output schema, and sending both forms could double what an agent reads. Either
+  can be added later in `src/mcp/server.ts` only.
+- **Errors:** tool errors (`isError: true`). The first line is `Error (<code>): <message>`, followed by the same
+  `{ error: { code, message, details } }` body as REST. A `cost_cap_exceeded` error therefore carries the full
+  estimate. Unexpected errors are logged and reported as `internal_error`, with no internals.
+- **Instructions:** the server sends a short workflow guide when an agent connects (`MCP_INSTRUCTIONS`).
+- **Streamable HTTP at `/mcp`, stateless:** each POST gets a fresh server and transport (`sessionIdGenerator:
+undefined`) and a plain JSON response (`enableJsonResponse`). Any replica can answer any request, there is no
+  session state to lose on restart, and no tool needs streaming. GET and DELETE answer 405, which the spec allows for
+  a server without server-initiated streams. As planned (D12), the handler calls `reply.hijack()` and passes
+  `request.raw`, `reply.raw` and Fastify's parsed body to the transport.
+- **Auth:** the same bearer-key hook as `/v1` runs before the handler (401 with the REST error body). `/mcp` is hidden
+  from the OpenAPI document. The SDK's DNS-rebinding protection (an allowed-hosts list) is not enabled: every request
+  must carry the key, which a browser page on another site doesn't have. Enable it in `src/mcp/http.ts` if the server
+  is ever exposed without the key.
+- **Checked:** with the official SDK client over real HTTP (`test/e2e/mcp-http.test.ts`), and with curl against the
+  compiled server (`dist/`): initialize, tools/list (12 tools), the full scan loop, 401 without the key, 405 on GET,
+  no warnings in the log and no key in the log.
+- **Alternatives:** stateful sessions with an SSE stream, which is only needed for server-initiated messages or
+  progress notifications. Adding it later means a session map in `src/mcp/http.ts`.
+
+## D60. MCP over stdio
+
+- **Entry point:** `node dist/cli/mcp-stdio.js` (or `npx tsx src/cli/mcp-stdio.ts`, or `npm run --silent mcp:stdio`).
+  Plain `npm run` prints a banner on stdout and breaks the protocol, so the docs give the `node` command.
+- **stdout is for MCP only:** the logger takes a destination, and stdio logs go to stderr. A test spawns the real
+  entry point and checks this, and so did a run of the compiled file: its stdout held only the JSON-RPC responses.
+- **No API key:** the bearer key guards HTTP. A stdio server can only be reached by the process that started it, so
+  `API_KEY` isn't required (a placeholder satisfies config validation).
+- **Own worker:** the stdio process runs the scan worker (unless `WORKER_ENABLED=false`), so scans finish with no HTTP
+  server running. It stops when the agent closes stdin, letting the current scan's in-flight calls finish first (the
+  job lease covers a kill).
+- **Working directory:** the process switches to the repository root first, so `.env` and a relative PGlite path
+  resolve the same way wherever the agent launches it.
+- **PGlite caveat:** PGlite is single-process. The stdio server and `npm run dev` must not open the same PGlite
+  directory at once, so the docs give stdio its own (`pglite://./data/pglite-stdio`). With Postgres
+  (`docker compose`), both share one database and the job queue (D50) keeps their workers from running a scan twice.

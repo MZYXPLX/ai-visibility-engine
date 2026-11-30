@@ -7,9 +7,10 @@ export const createBrandOp = defineOperation({
   name: 'create_brand',
   title: 'Create a brand',
   description:
-    'Creates a brand to track, optionally with its competitors, in one step (all or nothing). Domains are the websites the brand owns; they decide whether the brand is "cited". Aliases are other names it is known by; avoid generic single words. Fails with "conflict" if a brand with the same name exists (the error includes its brandId).',
+    'Creates a brand to track, optionally with its competitors, in one step (all or nothing; add more later with add_competitors). Domains are the websites the brand owns; they decide whether the brand is "cited". Aliases are other names it is known by; avoid generic single words. Fails with "conflict" if a brand with the same name exists (the error includes its brandId).',
   tag: 'brands',
   mcp: true,
+  readOnly: false,
   example: {
     name: 'Vivid Ads',
     domains: ['vividads.com.au'],

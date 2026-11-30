@@ -1,6 +1,6 @@
 /**
  * Process entry point: config → logger → database (+ migrations) → context → HTTP server and
- * scan worker in one process. Step 6 adds the MCP endpoint to the same HTTP server.
+ * scan worker in one process. The HTTP server also serves MCP at /mcp (src/mcp/http.ts).
  */
 import { buildServer } from './api/server.js';
 import { loadDotEnvIfPresent } from './config/dotenv.js';
