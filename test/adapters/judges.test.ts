@@ -54,7 +54,13 @@ function geminiBody(text: string) {
 
 describe('OpenAI judge', () => {
   const judge = (http: ReturnType<typeof stubHttp>) =>
-    createOpenAIJudge({ ...common, apiKey: 'sk-test', model: 'gpt-6-luna', httpDeps: http.deps });
+    createOpenAIJudge({
+      ...common,
+      apiKey: 'sk-test',
+      model: 'gpt-6-luna',
+      reasoningEffort: 'none',
+      httpDeps: http.deps,
+    });
 
   it('sends a strict json_schema request with no tools and parses the verdict', async () => {
     const http = stubHttp([{ body: openAIBody(JSON.stringify(verdict)) }]);
@@ -64,6 +70,7 @@ describe('OpenAI judge', () => {
     expect(req?.body).toMatchObject({
       model: 'gpt-6-luna',
       store: false,
+      reasoning: { effort: 'none' },
       text: { format: { type: 'json_schema', name: 'answer_judgement', strict: true } },
     });
     expect(req?.body).not.toHaveProperty('tools');

@@ -97,6 +97,15 @@ export const envSchema = z.object({
   /** LLM layer of extraction (position order + sentiment). `none` = deterministic only. */
   EXTRACTOR_PROVIDER: z.enum(EXTRACTOR_PROVIDERS).default('openai'),
   EXTRACTOR_MODEL: optionalString,
+  /**
+   * OpenAI extractor only: `reasoning.effort` sent with each call. "none" (default) keeps the
+   * cost of a simple classification low; gpt-6-luna documents none|low|medium|high|xhigh|max.
+   * Empty = do not send the parameter (for a model that does not support reasoning settings).
+   */
+  EXTRACTOR_REASONING_EFFORT: z
+    .enum(['none', 'low', 'medium', 'high', 'xhigh', 'max', ''])
+    .default('none')
+    .transform((v) => (v === '' ? undefined : v)),
 
   /** A scan whose estimated cost (answers + extraction) is above this is refused. */
   MAX_SCAN_COST_USD: nonNegativeNumber(15),

@@ -16,7 +16,7 @@ export function buildJudgePrompt(input: JudgeInput): string {
       ? `${input.answerText.slice(0, MAX_ANSWER_CHARS)}\n[answer truncated]`
       : input.answerText;
   const aliases = input.brand.aliases.length
-    ? ` (also known as: ${input.brand.aliases.join(', ')})`
+    ? ` (also known as: ${input.brand.aliases.map((a) => a.value).join(', ')})`
     : '';
   const entities = input.entities.length
     ? input.entities.map((e) => `${e.label}: ${e.name}`).join('\n')

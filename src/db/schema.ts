@@ -74,6 +74,16 @@ export interface Citation {
   domain?: string | null | undefined;
 }
 
+/**
+ * Another name a brand or competitor is known by. Matching is case-insensitive unless
+ * `caseSensitive` is true (useful for a short alias that is also an everyday word, e.g. "Vivid"
+ * should match "Vivid" but not "vivid colours"). Prefer specific multi-word aliases.
+ */
+export interface Alias {
+  value: string;
+  caseSensitive?: boolean | undefined;
+}
+
 export interface CompetitorMention {
   competitorId: string;
   /** Rank among tracked entities (brand + competitors); 1 = first named. */
@@ -103,6 +113,8 @@ const textArray = (name: string) =>
     .notNull()
     .default(sql`'{}'::text[]`);
 
+const aliasList = () => jsonb('aliases').$type<Alias[]>().notNull().default([]);
+
 // ---------------------------------------------------------------------------------------------
 // Tables
 // ---------------------------------------------------------------------------------------------
@@ -112,8 +124,8 @@ export const brands = pgTable(
   {
     id: id(),
     name: text('name').notNull(),
-    /** Other names the brand is known by, matched in answer text (e.g. "Vivid"). */
-    aliases: textArray('aliases'),
+    /** Other names the brand is known by, matched in answer text. See Alias. */
+    aliases: aliasList(),
     /** Registrable domains owned by the brand (e.g. "vividads.com.au"), lower-case. */
     domains: textArray('domains'),
     /** ISO 3166-1 alpha-2 country, used as the search location where a provider supports it. */
@@ -133,7 +145,7 @@ export const competitors = pgTable(
       .notNull()
       .references(() => brands.id),
     name: text('name').notNull(),
-    aliases: textArray('aliases'),
+    aliases: aliasList(),
     domains: textArray('domains'),
     createdAt: createdAt(),
   },

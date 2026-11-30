@@ -423,8 +423,8 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   "Vivid Signs".
 - **Cited:** the brand is cited when one of its domains (normalised, D41) is among the answer's cited domains.
 - **Known limit:** an alias that is an everyday word is counted wherever the word appears. This is documented in
-  `docs/metrics.md`, which recommends specific aliases. Alternatives such as case-sensitive aliases or an AI check for
-  each match would break the "case-insensitive" rule in the spec, or make the source of truth non-deterministic.
+  `docs/metrics.md`, which warns against generic single-word aliases. A per-alias `caseSensitive` flag was added
+  later (D46).
 
 ## D41. Registrable domains include private suffixes
 
@@ -501,3 +501,43 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   MCP share them.
 - **Why:** "Change vs previous scan" and "newest extraction wins" are database questions. Testing them now keeps
   step 3's metrics claims verified rather than deferred.
+
+## D46. Per-alias `caseSensitive` flag (Abdullah)
+
+- **What:** aliases are objects `{ value, caseSensitive? }` instead of plain strings, for brands and competitors
+  (migration `0002_alias_objects` converts existing aliases to `{ value }`). Names and aliases are case-insensitive by
+  default. A `caseSensitive: true` alias matches only its exact capitalisation, so `"Vivid"` matches "Vivid" but not
+  "vivid colours". The brand or competitor **name** itself is always case-insensitive. The REST and MCP inputs (step 5)
+  will also accept a plain string as shorthand for `{ value }`.
+- **Migration:** hand-written (add column → convert → drop → rename), because Postgres can't change `text[]` to
+  `jsonb` in place with the conversion this needs. Checked on PGlite by migrating to `0001`, inserting old-style
+  aliases and applying `0002`.
+- **Guidance:** `docs/metrics.md` and `examples/vivid-ads.json` warn against generic single-word aliases. The example
+  uses the name "Vivid Ads" and the domain `vividads.com.au`, with no aliases. A case-sensitive short alias is still
+  only a mitigation, because a sentence starting with "Vivid …" matches.
+- **`examples/vivid-ads.json`:** written now rather than in step 7. It has placeholder competitors and 10 placeholder
+  questions, each naming a location (D39). `npm run seed:example` (step 7) will load it.
+- **Alternatives:** a separate `caseSensitiveAliases` list, which is less clear for agents. Making every alias
+  case-sensitive breaks the spec's "case-insensitive" rule.
+
+## D47. Extractor model: the cheapest current model with structured output (Abdullah)
+
+- **Confirmed:** the OpenAI extractor defaults to **`gpt-6-luna`** ($0.10 / $0.50 per 1M tokens). The answer engine
+  uses `gpt-6.2-astra`; the extractor never does. The two defaults are separate settings in `config/pricing.json`
+  (`engines.openai.defaultModel` and `extraction.defaultModels.openai`).
+- **Why luna:** the model pages (read 2026-11-30) list Structured Outputs and Responses API support for
+  `gpt-5-nano`, `gpt-6-luna` and `gpt-5.4-mini`.
+  - `gpt-5-nano` was cheaper ($0.05 / $0.40), but it is **deprecated, with shutdown on 2026-12-11**, and OpenAI names
+    `gpt-6-luna` as its replacement. It has been **removed from the pricing file**, so `gpt-6-luna` is now the cheapest
+    OpenAI model listed there. A test checks this.
+  - Sources: https://developers.openai.com/api/docs/models/gpt-6-luna,
+    https://developers.openai.com/api/docs/models/gpt-5-nano and https://developers.openai.com/api/docs/deprecations.
+- **`reasoning.effort: "none"`:** `gpt-6-luna` is a reasoning model whose page documents `none | low | medium
+(default) | high | xhigh | max`. The extractor sends `none` by default (`EXTRACTOR_REASONING_EFFORT`), which keeps
+  reasoning tokens, and so cost, close to the estimate. Leave it empty to omit the parameter for a model without
+  reasoning settings.
+- **Gemini extractor:** `gemini-3.1-flash-lite` is the cheapest Gemini model in the pricing file. Its structured-output
+  support is part of the live check in D42.
+- **Cost cap:** extraction is estimated as answers × (2,500 input + 300 output tokens) × the extractor price. That's
+  about $0.0004 per answer with luna, or about $0.06 for a 50-question, 3-engine scan. It is included in
+  `estimate_scan_cost` as its own line in the breakdown (D48) and counts toward `MAX_SCAN_COST_USD` (D3).

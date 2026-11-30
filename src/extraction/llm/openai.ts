@@ -3,6 +3,8 @@
  * Docs (read 2026-11-30): https://developers.openai.com/api/docs/guides/structured-outputs and
  * https://developers.openai.com/api/reference/resources/responses/methods/create
  * No tools: the judge reads the stored answer only. store: false, like the answer engine.
+ * `reasoning.effort` comes from EXTRACTOR_REASONING_EFFORT (default "none", documented for the
+ * default model gpt-6-luna at https://developers.openai.com/api/docs/models/gpt-6-luna).
  */
 import { requireModelPrice, type AdapterConfig } from '../../engines/adapter.js';
 import { postJson } from '../../engines/http.js';
@@ -13,10 +15,15 @@ import { buildJudgePrompt } from './prompt.js';
 import { parseVerdict, JudgeError } from './verdict.js';
 import { JUDGE_JSON_SCHEMA, type Judge, type JudgeInput, type JudgeResult } from './types.js';
 
-export function buildOpenAIJudgeRequest(model: string, input: JudgeInput) {
+export function buildOpenAIJudgeRequest(
+  model: string,
+  input: JudgeInput,
+  reasoningEffort?: string,
+) {
   return {
     model,
     input: buildJudgePrompt(input),
+    ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
     text: {
       format: {
         type: 'json_schema',
@@ -30,7 +37,10 @@ export function buildOpenAIJudgeRequest(model: string, input: JudgeInput) {
 }
 
 export function createOpenAIJudge(
-  config: Omit<AdapterConfig, 'pricing'> & { pricing: PricingFile },
+  config: Omit<AdapterConfig, 'pricing'> & {
+    pricing: PricingFile;
+    reasoningEffort?: string | undefined;
+  },
 ): Judge {
   const price = requireModelPrice('openai', config.pricing.engines.openai, config.model);
   const est = config.pricing.extraction.estimate;
@@ -44,7 +54,7 @@ export function createOpenAIJudge(
         provider: 'openai',
         url: OPENAI_RESPONSES_URL,
         headers: { authorization: `Bearer ${config.apiKey}` },
-        body: buildOpenAIJudgeRequest(config.model, input),
+        body: buildOpenAIJudgeRequest(config.model, input, config.reasoningEffort),
         timeoutMs: config.timeoutMs,
         maxRetries: config.maxRetries,
         logger: config.logger,

@@ -50,15 +50,19 @@ metrics without new AI calls, and the old rows stay for comparison.
 "Mentioned" and "cited" come from exact matching, never from an AI:
 
 - Names, aliases and domains are matched case-insensitively at word boundaries. "Vivid" matches "Vivid's" but not
-  "Vividly".
+  "Vividly". An alias can be marked `caseSensitive`, and then only that exact capitalisation counts.
 - When two tracked names overlap, the longer one wins. With a brand alias "Vivid" and a competitor "Vivid Signs",
   the text "Vivid Signs" counts for the competitor only.
 - Cited URLs are reduced to their registrable domain (`https://www.vividads.com.au/x` → `vividads.com.au`, using
   the Public Suffix List). For Gemini, whose source links are Google redirects, the source domain comes from the
   link title. When that title isn't a domain, the source is left unknown and isn't counted, rather than guessed.
 
-**Limit:** an alias that is also an everyday word is counted whenever the word appears ("vivid colours"). Use
-specific aliases.
+> **Warning: avoid generic single-word aliases.** A case-insensitive alias that is also an everyday word is counted
+> every time the word appears. An alias "Vivid" would count "vivid colours" as a brand mention and inflate the mention
+> rate and share of voice. Use the full name ("Vivid Ads") and the domain (`vividads.com.au`), which are already
+> matched, plus specific multi-word aliases only. If a short alias is really needed, mark it case-sensitive:
+> `{ "value": "Vivid", "caseSensitive": true }` matches "Vivid" but not "vivid colours". It still matches a
+> sentence that starts with "Vivid …", so it is a mitigation, not a cure. See [`examples/vivid-ads.json`](../examples/vivid-ads.json).
 
 ### Position
 

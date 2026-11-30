@@ -4,6 +4,7 @@
  * toward the brand. It never decides what is mentioned or cited (see ../extract.ts).
  */
 import { z } from 'zod';
+import type { Alias } from '../../db/schema.js';
 
 export const JUDGE_SENTIMENTS = ['positive', 'neutral', 'negative', 'not_mentioned'] as const;
 
@@ -15,7 +16,7 @@ export interface JudgeEntity {
 
 export interface JudgeInput {
   answerText: string;
-  brand: { name: string; aliases: readonly string[] };
+  brand: { name: string; aliases: readonly Alias[] };
   /** Entities deterministic detection found, in order of first occurrence. */
   entities: JudgeEntity[];
 }

@@ -50,7 +50,10 @@ export function createJudge({ env, pricing, logger, httpDeps }: JudgeDeps): Judg
     httpDeps,
   };
   try {
-    const judge = provider === 'openai' ? createOpenAIJudge(config) : createGeminiJudge(config);
+    const judge =
+      provider === 'openai'
+        ? createOpenAIJudge({ ...config, reasoningEffort: env.EXTRACTOR_REASONING_EFFORT })
+        : createGeminiJudge(config);
     const concurrency = provider === 'openai' ? env.OPENAI_CONCURRENCY : env.GEMINI_CONCURRENCY;
     return { judge: withJudgeConcurrency(judge, concurrency) };
   } catch (err) {

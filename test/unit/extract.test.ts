@@ -189,7 +189,7 @@ describe('judge prompt and mock judge', () => {
   it('fences the answer, lists labels and truncates very long answers', () => {
     const prompt = buildJudgePrompt({
       answerText: 'x'.repeat(MAX_ANSWER_CHARS + 50),
-      brand: { name: 'Vivid Ads', aliases: ['Vivid'] },
+      brand: { name: 'Vivid Ads', aliases: [{ value: 'Vivid' }] },
       entities: [{ label: 'E1', name: 'Vivid Ads' }],
     });
     expect(prompt).toContain('Brand: Vivid Ads (also known as: Vivid)');
@@ -266,6 +266,24 @@ describe('createJudge', () => {
     });
     expect(unpriced.judge).toBeNull();
     expect(unpriced.reason).toMatch(/no price for model "no-such-model"/);
+  });
+
+  it('defaults the OpenAI extractor to the cheapest current structured-output model', () => {
+    const pricing = testPricing();
+    const { judge } = createJudge({ env: loadEnv({ ...base, OPENAI_API_KEY: 'sk-x' }), pricing });
+    expect(judge?.model).toBe('gpt-6-luna');
+    expect(judge?.model).not.toBe(pricing.engines.openai.defaultModel); // not the answer model
+    // cheapest OpenAI model in the pricing file (per extraction-sized call)
+    const perAnswer = (m: { inputPerMTokUsd: number; outputPerMTokUsd: number }) =>
+      2500 * m.inputPerMTokUsd + 300 * m.outputPerMTokUsd;
+    const cheapest = Object.entries(pricing.engines.openai.models).sort(
+      (a, b) => perAnswer(a[1]) - perAnswer(b[1]),
+    )[0]?.[0];
+    expect(cheapest).toBe('gpt-6-luna');
+    expect(loadEnv(base).EXTRACTOR_REASONING_EFFORT).toBe('none');
+    expect(loadEnv({ ...base, EXTRACTOR_REASONING_EFFORT: '' }).EXTRACTOR_REASONING_EFFORT).toBe(
+      undefined,
+    );
   });
 
   it('uses the default extraction model and prices the estimate from the pricing file', () => {

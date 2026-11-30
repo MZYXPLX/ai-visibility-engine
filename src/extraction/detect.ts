@@ -2,7 +2,8 @@
  * Deterministic detection: the source of truth for "mentioned" and "cited" (spec, Extraction §1).
  *
  * Mentions: each tracked entity (the brand and its competitors) is searched for by name, alias
- * and domain in the answer text, case-insensitively, with Unicode-aware word boundaries:
+ * and domain in the answer text, case-insensitively (except aliases marked caseSensitive), with
+ * Unicode-aware word boundaries:
  *   "Vivid" matches "Vivid", "vivid's", "(VIVID)" but not "Vividly" or "TriVivid".
  *   Whitespace inside a name matches any whitespace ("Vivid  Ads" ≈ "Vivid Ads").
  *   A domain also matches with a subdomain in front ("www.vividads.com.au").
@@ -14,10 +15,11 @@
  * Citations: cited URLs are normalised to registrable domains (see domains.ts). The brand is
  * cited when one of its own domains is among them.
  *
- * Known limit: an alias that is also an everyday word ("Vivid" in "vivid colours") is counted.
- * Prefer specific aliases; see docs/metrics.md.
+ * Known limit: a case-insensitive alias that is also an everyday word ("Vivid" in "vivid
+ * colours") is counted. Avoid generic single-word aliases, or mark them caseSensitive; see
+ * docs/metrics.md.
  */
-import type { Citation } from '../db/schema.js';
+import type { Alias, Citation } from '../db/schema.js';
 import { citedDomains, registrableDomain } from './domains.js';
 
 /** Key of the brand in detection results; competitors use their id. */
@@ -25,7 +27,7 @@ export const BRAND_KEY = 'brand';
 
 export interface EntityTerms {
   name: string;
-  aliases: readonly string[];
+  aliases: readonly Alias[];
   domains: readonly string[];
 }
 
@@ -69,10 +71,10 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Regex for a name or alias: case-insensitive, word-bounded, flexible inner whitespace. */
-export function namePattern(term: string): RegExp {
+/** Regex for a name or alias: word-bounded, flexible inner whitespace, case-insensitive by default. */
+export function namePattern(term: string, caseSensitive = false): RegExp {
   const body = escapeRegExp(term.trim()).replace(/\s+/g, String.raw`\s+`);
-  return new RegExp(`(?<!${WORD})${body}(?!${WORD})`, 'giu');
+  return new RegExp(`(?<!${WORD})${body}(?!${WORD})`, caseSensitive ? 'gu' : 'giu');
 }
 
 /** Regex for a domain in running text, optionally with subdomains in front. */
@@ -83,6 +85,22 @@ export function domainPattern(domain: string): RegExp {
     `(?<![\\p{L}\\p{N}_.-])(?:${label})*${body}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`,
     'giu',
   );
+}
+
+/** The name (always case-insensitive) and the aliases, de-duplicated. */
+function nameTerms(terms: EntityTerms): Alias[] {
+  const out: Alias[] = [];
+  const seen = new Set<string>();
+  for (const t of [{ value: terms.name }, ...terms.aliases]) {
+    const value = t.value.trim();
+    const caseSensitive = t.caseSensitive === true;
+    const key = caseSensitive ? `cs:${value}` : `ci:${value.toLowerCase()}`;
+    if (value && !seen.has(key)) {
+      seen.add(key);
+      out.push({ value, caseSensitive });
+    }
+  }
+  return out;
 }
 
 function uniqueTerms(values: readonly string[]): string[] {
@@ -100,7 +118,7 @@ function uniqueTerms(values: readonly string[]): string[] {
 
 function findMatches(text: string, key: string, rank: number, terms: EntityTerms): Match[] {
   const patterns = [
-    ...uniqueTerms([terms.name, ...terms.aliases]).map(namePattern),
+    ...nameTerms(terms).map((t) => namePattern(t.value, t.caseSensitive)),
     ...uniqueTerms(terms.domains).map(domainPattern),
   ];
   const out: Match[] = [];

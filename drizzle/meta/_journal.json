@@ -15,6 +15,13 @@
       "when": 1796053670365,
       "tag": "0001_answers_searched",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796054882619,
+      "tag": "0002_alias_objects",
+      "breakpoints": true
     }
   ]
 }

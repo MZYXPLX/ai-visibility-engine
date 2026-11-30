@@ -13,13 +13,10 @@ const POSITIVE_CUES = /\b(highly recommended|excellent|reliable|best|top choice|
 
 /** Tone of the sentences that name the brand. */
 export function mockVerdict(input: JudgeInput): JudgeVerdict {
-  const names = [input.brand.name, ...input.brand.aliases].filter((n) => n.trim());
+  const names = [{ value: input.brand.name }, ...input.brand.aliases].filter((n) => n.value.trim());
   const sentences = input.answerText.split(/(?<=[.!?])\s+/);
   const brandSentences = sentences.filter((s) =>
-    names.some((n) => {
-      const re = namePattern(n);
-      return re.test(s);
-    }),
+    names.some((n) => namePattern(n.value, n.caseSensitive).test(s)),
   );
   const brandMentioned = brandSentences.length > 0;
   let brandSentiment: JudgeVerdict['brandSentiment'] = 'not_mentioned';

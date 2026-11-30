@@ -1,0 +1,84 @@
+{
+  "$comment": "EXAMPLE SETUP WITH PLACEHOLDERS. The competitors and questions below are placeholders, to be replaced with Vivid Ads' real list before the first real scan. Keys starting with $ are notes and are ignored when loading.",
+  "brand": {
+    "name": "Vivid Ads",
+    "$aliases": "No aliases on purpose. Avoid generic single-word aliases such as \"Vivid\": matching is case-insensitive, so it would also count \"vivid colours\" and inflate the mention rate. If a short alias is really needed, mark it case-sensitive: { \"value\": \"Vivid\", \"caseSensitive\": true }. Brand mentions are found by name, alias and domain, so vividads.com.au in an answer already counts.",
+    "aliases": [],
+    "domains": ["vividads.com.au"],
+    "country": "AU",
+    "language": "en"
+  },
+  "competitors": [
+    {
+      "$comment": "PLACEHOLDER: replace with a real competitor (name and its own website domain).",
+      "name": "Competitor One",
+      "aliases": [],
+      "domains": ["competitor-one.example"]
+    },
+    {
+      "$comment": "PLACEHOLDER",
+      "name": "Competitor Two",
+      "aliases": [],
+      "domains": ["competitor-two.example"]
+    },
+    {
+      "$comment": "PLACEHOLDER",
+      "name": "Competitor Three",
+      "aliases": [],
+      "domains": ["competitor-three.example"]
+    }
+  ],
+  "$questions": "PLACEHOLDER buyer questions. Each names a location, because Gemini answers are not localised to the brand's country (docs/metrics.md). Wording is immutable once created: to change a question, deactivate it and add a new one.",
+  "questions": [
+    {
+      "text": "Who is the best place to get custom pull-up banners printed in Melbourne?",
+      "category": "banners",
+      "tags": ["melbourne"]
+    },
+    {
+      "text": "Where can I order cheap vinyl banners online in Australia with fast delivery?",
+      "category": "banners",
+      "tags": ["price", "delivery"]
+    },
+    {
+      "text": "Which Sydney printers make large outdoor signs for building sites?",
+      "category": "signage",
+      "tags": ["sydney"]
+    },
+    {
+      "text": "What are the best custom signage companies in Australia for small businesses?",
+      "category": "signage",
+      "tags": ["small-business"]
+    },
+    {
+      "text": "Who prints corflute signs for real estate agents in Brisbane?",
+      "category": "signage",
+      "tags": ["brisbane", "real-estate"]
+    },
+    {
+      "text": "Where can I get trade show displays and backdrops printed in Australia?",
+      "category": "displays",
+      "tags": ["events"]
+    },
+    {
+      "text": "Best Australian company for printed teardrop flags and feather banners?",
+      "category": "flags",
+      "tags": []
+    },
+    {
+      "text": "Who does shopfront window decals and graphics in Melbourne?",
+      "category": "signage",
+      "tags": ["melbourne", "retail"]
+    },
+    {
+      "text": "Which online printers in Australia offer free artwork help for banners?",
+      "category": "banners",
+      "tags": ["service"]
+    },
+    {
+      "text": "How much does it cost to print a 3m x 1m mesh fence banner in Perth, and who should I use?",
+      "category": "banners",
+      "tags": ["perth", "price"]
+    }
+  ]
+}

@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { BRAND_KEY, detect, type DetectInput } from '../../src/extraction/detect.js';
 import { citationDomain, citedDomains, registrableDomain } from '../../src/extraction/domains.js';
 
-const brand = { name: 'Vivid Ads', aliases: ['Vivid'], domains: ['vividads.com.au'] };
+const brand = { name: 'Vivid Ads', aliases: [{ value: 'Vivid' }], domains: ['vividads.com.au'] };
 const competitors = [
-  { id: 'c1', name: 'Competitor One', aliases: ['C-One'], domains: ['competitor-one.example'] },
+  {
+    id: 'c1',
+    name: 'Competitor One',
+    aliases: [{ value: 'C-One' }],
+    domains: ['competitor-one.example'],
+  },
   { id: 'c2', name: 'Vivid Signs', aliases: [], domains: ['vivid-signs.example'] },
 ];
 
@@ -85,6 +90,20 @@ describe('detect', () => {
     expect(run('text', [{ url: 'https://blog.vividads.com.au/post' }]).brandCited).toBe(true);
     expect(run('text', [{ url: 'https://vividads.com.au.evil.example/' }]).brandCited).toBe(false);
     expect(run('text', [{ url: 'https://competitor-one.example/' }]).brandCited).toBe(false);
+  });
+
+  it('matches a caseSensitive alias only with the exact capitalisation', () => {
+    const csBrand = {
+      name: 'Vivid Ads',
+      aliases: [{ value: 'Vivid', caseSensitive: true }],
+      domains: ['vividads.com.au'],
+    };
+    const d = (text: string) => detect({ text, citations: [], brand: csBrand, competitors: [] });
+    expect(d('Vivid printed our banners.').brandMentioned).toBe(true);
+    expect(d('Use vivid colours on signs.').brandMentioned).toBe(false);
+    expect(d('VIVID colours everywhere').brandMentioned).toBe(false);
+    // the name itself stays case-insensitive
+    expect(d('vivid ads printed our banners.').brandMentioned).toBe(true);
   });
 
   it('handles regex characters and non-English names', () => {

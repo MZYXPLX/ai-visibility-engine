@@ -12,8 +12,7 @@
         "gpt-6-luna": { "inputPerMTokUsd": 0.1, "outputPerMTokUsd": 0.5 },
         "gpt-5.5": { "inputPerMTokUsd": 5.0, "outputPerMTokUsd": 30.0 },
         "gpt-5.4": { "inputPerMTokUsd": 2.5, "outputPerMTokUsd": 15.0 },
-        "gpt-5.4-mini": { "inputPerMTokUsd": 0.75, "outputPerMTokUsd": 4.5 },
-        "gpt-5-nano": { "inputPerMTokUsd": 0.05, "outputPerMTokUsd": 0.4 }
+        "gpt-5.4-mini": { "inputPerMTokUsd": 0.75, "outputPerMTokUsd": 4.5 }
       },
       "estimate": {
         "inputTokensPerQuestion": 12000,
@@ -53,7 +52,7 @@
     }
   },
   "extraction": {
-    "$comment": "Default models for the LLM extraction layer (position order + sentiment) and per-answer token assumptions.",
+    "$comment": "Default models for the LLM extraction layer (position order + sentiment) and per-answer token assumptions. Each default is the cheapest current model in this file that supports structured output (DECISIONS.md D47).",
     "defaultModels": { "openai": "gpt-6-luna", "gemini": "gemini-3.1-flash-lite" },
     "estimate": { "inputTokensPerAnswer": 2500, "outputTokensPerAnswer": 300 }
   }
