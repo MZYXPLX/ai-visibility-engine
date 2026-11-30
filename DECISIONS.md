@@ -645,3 +645,85 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   checks that skipped rows change no rate.
 - **Alternatives:** keep storing skips as errors with a fixed message, which counts them as outages in `errored`. A
   `status` value for the cap stop, discussed above.
+
+## D54. One definition per operation, shared by REST, OpenAPI and MCP
+
+- **What:** each operation (`src/operations/<name>.ts`) holds its name, an agent-facing description, one example, a
+  zod input, a zod output, a `run` that calls a service, and a one-line `summarize` for MCP results.
+  `src/api/routes/v1.ts` maps each one onto a path with one line. Path parameters come from the URL, and the rest of
+  the input comes from the query string (GET) or the JSON body (POST). Both are validated by the operation's own input
+  schema (`pick`/`omit`). The output schema serialises the response, so a service that returns the wrong shape fails
+  loudly (500) instead of sending it. Step 6 registers the same operations, those with `mcp: true`, as MCP tools.
+- **Why:** this meets the spec's "same schemas generate the OpenAPI spec and the MCP tool schemas". Adding a tool
+  takes one small file plus one line in each list.
+- **Alternatives:** separate route and tool files, each with its own schema wiring, which is twice the places to keep
+  in sync. A generator from OpenAPI to MCP, which is more machinery than this needs.
+
+## D55. REST API v1 shape
+
+- **Routes:**
+
+  | Method and path                                             | Operation             |
+  | ----------------------------------------------------------- | --------------------- |
+  | `GET /v1/brands`                                            | `list_brands`         |
+  | `POST /v1/brands` (201)                                     | `create_brand`        |
+  | `GET /v1/brands/:brandId`                                   | `get_brand`           |
+  | `POST /v1/brands/:brandId/competitors` (201)                | `add_competitors`     |
+  | `GET /v1/brands/:brandId/questions`                         | `list_questions`      |
+  | `POST /v1/brands/:brandId/questions`                        | `add_questions`       |
+  | `POST /v1/brands/:brandId/questions/:questionId/deactivate` | `deactivate_question` |
+  | `POST /v1/scans/estimate`                                   | `estimate_scan_cost`  |
+  | `POST /v1/scans` (202)                                      | `run_scan`            |
+  | `GET /v1/scans/:scanId`                                     | `get_scan_status`     |
+  | `GET /v1/brands/:brandId/metrics`                           | `get_metrics`         |
+  | `GET /v1/brands/:brandId/sources`                           | `get_cited_sources`   |
+
+- **Deactivate is `POST …/deactivate`, not `PATCH`** (the plan said PATCH). PATCH suggests editable fields, and
+  question wording must never change (D10). An action route says exactly what happens and has no body to misuse.
+- **`create_brand` takes competitors too, in one transaction.** The spec's MCP tool list has no `add_competitors`,
+  so an agent must be able to set up competitors when it creates the brand. If any competitor is rejected, the brand
+  isn't created either, so a retry doesn't hit "name already exists". `add_competitors` stays as a REST route for
+  later additions.
+- **MCP exposure (step 6):** the spec's nine tools are marked `mcp: true`. `get_brand`, `add_competitors` and
+  `deactivate_question` are REST-only for now, because the spec calls the MCP server minimal. Exposing them is a
+  one-word change (`mcp: true`). **For Abdullah to confirm.**
+- **Status codes:** 200, with 201 for created brands and competitors and 202 for a queued scan. `add_questions`
+  returns 200 because some questions may be skipped as duplicates.
+- **Errors:** one shape, `{ error: { code, message, details? } }`. The codes and statuses are `validation_error` 400,
+  `unauthorized` 401, `not_found` 404, `conflict` 409, `cost_cap_exceeded` 422, `no_engines_available` 422 and
+  `internal_error` 500. Every route documents them in OpenAPI.
+- **Input conventions** (`src/schemas/common.ts`), so one schema works for a JSON body, a query string and an MCP call:
+  - Engine lists can be an array or a comma-separated string.
+  - Numbers and booleans can be their JSON type or a string.
+  - Dates are ISO 8601.
+  - Aliases and questions can be plain strings as shorthand for `{ value }` and `{ text }` (D46).
+  - Unknown keys are rejected (`strictObject`), so a typo such as `website` instead of `domains` is an error, not
+    silently ignored.
+  - Ids must be UUIDs, so a bad id is a 400, not a database error.
+- **Size limits:**
+  - 200 questions per `add_questions` call, 1,000 characters per question.
+  - 50 competitors per call.
+  - 20 aliases, 20 domains and 20 tags per entity.
+  - 1,000 `questionIds` per scan.
+
+  These guard against runaway agent input. The cost cap still decides what a scan may spend.
+
+- **Output:** timestamps are ISO 8601 strings. `list_brands` flattens each brand with its counts and latest scan, to
+  keep agent payloads small.
+- **No pagination** in the MVP. Brands and questions per brand are expected to number in the tens or hundreds. Metrics
+  are capped at 100 scans per call, and sources at 100 domains and 50 URLs per domain.
+
+## D56. Cited sources (`get_cited_sources`)
+
+- **What:** for one scan (`scanId`, or the latest finished scan), the cited domains, most cited first. Each one has its
+  owner (`brand`, `competitor` with its id, or `null` for a third party), the number of answers citing it, and its
+  URLs. Each URL has its title, answer count and the engines that cited it. Filters are the same as metrics (engines,
+  category), plus `domain` to list every URL for one site, and `limit` / `urlsPerDomain`.
+- **Counting:** only analysed answers (succeeded and extracted), each domain and URL once per answer, so
+  `domains[].answers` equals the metrics' `topCitedDomains` count for the same scan and filters. A test checks this.
+  Domain ownership uses the same helper as the metrics (`domainOwners`). If a domain is listed for both the brand
+  and a competitor, the brand wins.
+- **Unknown domains:** Gemini sources whose domain couldn't be determined (D36) are counted in
+  `unknownDomainCitations`, not under any domain.
+- **Gemini URLs** are the provider's redirect links, because that is what the API returns (D25). The domain shown is
+  the source's.

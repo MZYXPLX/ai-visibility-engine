@@ -127,6 +127,30 @@ function coreRates(analysed: { extraction: MetricsExtraction }[]) {
   };
 }
 
+export interface DomainOwner {
+  owner: 'brand' | 'competitor';
+  competitorId: string | null;
+}
+
+/**
+ * Registrable domain → who owns it (brand or a tracked competitor). The brand wins if a domain
+ * is listed for both. Shared by the metrics and the cited-sources service.
+ */
+export function domainOwners(subject: MetricsSubject): Map<string, DomainOwner> {
+  const owners = new Map<string, DomainOwner>();
+  for (const c of subject.competitors) {
+    for (const d of c.domains) {
+      const key = registrableDomain(d);
+      if (key && !owners.has(key)) owners.set(key, { owner: 'competitor', competitorId: c.id });
+    }
+  }
+  for (const d of subject.brandDomains) {
+    const key = registrableDomain(d);
+    if (key) owners.set(key, { owner: 'brand', competitorId: null });
+  }
+  return owners;
+}
+
 export function computeMetrics(
   rows: readonly MetricsAnswerRow[],
   subject: MetricsSubject,
@@ -148,17 +172,7 @@ export function computeMetrics(
   const totalMentions = brandAnswers + competitorAnswers.reduce((sum, c) => sum + c.answers, 0);
 
   // Cited domains: answers citing each domain, labelled with their owner when tracked.
-  const owners = new Map<string, { owner: 'brand' | 'competitor'; competitorId: string | null }>();
-  for (const c of subject.competitors) {
-    for (const d of c.domains) {
-      const key = registrableDomain(d);
-      if (key) owners.set(key, { owner: 'competitor', competitorId: c.id });
-    }
-  }
-  for (const d of subject.brandDomains) {
-    const key = registrableDomain(d);
-    if (key) owners.set(key, { owner: 'brand', competitorId: null });
-  }
+  const owners = domainOwners(subject);
   const domainCounts = new Map<string, number>();
   for (const r of analysed) {
     for (const d of new Set(r.extraction.citedDomains)) {

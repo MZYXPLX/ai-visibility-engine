@@ -27,3 +27,20 @@ docs don't confirm that it supports the `web_search` tool. Once that's confirmed
 2. Check that the smoke answer has citations and `searched: true`.
 3. Compare a small scan against `gpt-6.2-astra` before switching. Answers from different models aren't directly
    comparable over time, so note the switch date.
+
+## Add an operation (REST route and MCP tool)
+
+Every operation is defined once in `src/operations/<name>.ts`: name, an agent-facing description, one example, a zod
+input, a zod output, a `run` that calls a service in `src/services/`, and a one-line `summarize`. The same
+schemas validate REST and MCP input, serialise REST output and generate the OpenAPI spec.
+
+1. Put the business logic in a service function (`src/services/`). Operations hold no logic.
+2. Add schemas to `src/schemas/` if the input or output is new. Reuse `src/schemas/common.ts` for ids, engine lists,
+   numbers and dates, so the same input works in a JSON body, a query string and an MCP call.
+3. Copy a small operation such as `src/operations/get-scan-status.ts`, then add it to `OPERATIONS` in
+   `src/operations/index.ts`. Set `mcp: true` to expose it as an MCP tool.
+4. Add one line to `V1_ROUTES` in `src/api/routes/v1.ts`. Path parameters (`:brandId`) must be fields of the input.
+   The rest of the input comes from the query string for GET and the JSON body for POST.
+5. Add a test in `test/e2e/`. `test/e2e/rest.test.ts` checks that every operation has a route in the OpenAPI document.
+
+Full guide in step 7.

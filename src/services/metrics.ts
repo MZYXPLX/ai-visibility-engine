@@ -23,6 +23,7 @@ import {
   extractions,
   questions,
   scans,
+  type Brand,
   type Scan,
 } from '../db/schema.js';
 import { AppError } from '../errors.js';
@@ -80,19 +81,29 @@ export interface MetricsResult {
   scans: ScanMetricsResult[];
 }
 
-export async function getMetrics(db: Db, query: MetricsQuery): Promise<MetricsResult> {
-  const brand = await db.query.brands.findFirst({ where: eq(brands.id, query.brandId) });
-  if (!brand) throw new AppError('not_found', `Brand ${query.brandId} not found`);
-
+/** The brand and its competitors, as the metrics maths needs them. Throws not_found. */
+export async function loadSubject(
+  db: Db,
+  brandId: string,
+): Promise<{ brand: Brand; subject: MetricsSubject }> {
+  const brand = await db.query.brands.findFirst({ where: eq(brands.id, brandId) });
+  if (!brand) throw new AppError('not_found', `Brand ${brandId} not found`);
   const comps = await db
     .select()
     .from(competitors)
     .where(eq(competitors.brandId, brand.id))
     .orderBy(asc(competitors.createdAt), asc(competitors.name));
-  const subject: MetricsSubject = {
-    brandDomains: brand.domains,
-    competitors: comps.map((c) => ({ id: c.id, name: c.name, domains: c.domains })),
+  return {
+    brand,
+    subject: {
+      brandDomains: brand.domains,
+      competitors: comps.map((c) => ({ id: c.id, name: c.name, domains: c.domains })),
+    },
   };
+}
+
+export async function getMetrics(db: Db, query: MetricsQuery): Promise<MetricsResult> {
+  const { brand, subject } = await loadSubject(db, query.brandId);
 
   const selected = await selectScans(db, query);
   const results: ScanMetricsResult[] = [];
@@ -135,7 +146,11 @@ export async function getMetrics(db: Db, query: MetricsQuery): Promise<MetricsRe
   return { brandId: brand.id, scans: results };
 }
 
-async function selectScans(db: Db, query: MetricsQuery): Promise<Scan[]> {
+/** The scans a metrics or sources query is about (see the selection rules at the top). */
+export async function selectScans(
+  db: Db,
+  query: Pick<MetricsQuery, 'brandId' | 'scanId' | 'from' | 'to' | 'limit'>,
+): Promise<Scan[]> {
   if (query.scanId) {
     const scan = await db.query.scans.findFirst({
       where: and(eq(scans.id, query.scanId), eq(scans.brandId, query.brandId)),

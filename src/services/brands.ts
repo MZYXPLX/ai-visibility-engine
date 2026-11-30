@@ -203,3 +203,19 @@ export async function addCompetitors(
   ctx.logger.info({ brandId, added: rows.length }, 'competitors added');
   return rows;
 }
+
+/**
+ * Creates a brand and its competitors in one transaction: if a competitor is rejected (for
+ * example a repeated name), the brand is not created either, so the call can simply be retried.
+ */
+export async function createBrandWithCompetitors(
+  ctx: AppContext,
+  input: BrandInput & { competitors?: EntityInput[] | undefined },
+): Promise<BrandDetail> {
+  return ctx.db.transaction(async (tx) => {
+    const txCtx: AppContext = { ...ctx, db: tx };
+    const brand = await createBrand(txCtx, input);
+    const comps = await addCompetitors(txCtx, brand.id, input.competitors ?? []);
+    return { brand, competitors: comps };
+  });
+}

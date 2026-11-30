@@ -18,6 +18,7 @@ import { isDocsEnabled } from '../config/env.js';
 import { AppError } from '../errors.js';
 import { isAuthorized, isPublicPath } from './auth.js';
 import { healthRoutes } from './routes/health.js';
+import { v1Routes } from './routes/v1.js';
 
 export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   // pino's Logger is a superset of FastifyBaseLogger; widening keeps FastifyInstance at its default type.
@@ -62,6 +63,7 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
 
   const routes = app.withTypeProvider<ZodTypeProvider>();
   await routes.register(healthRoutes(ctx));
+  await routes.register(v1Routes(ctx));
 
   return app;
 }
