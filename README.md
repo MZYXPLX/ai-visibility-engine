@@ -4,7 +4,7 @@ Measures how visible a brand is in AI answer engines (ChatGPT, Gemini, Perplexit
 how high, which competitors appear instead, which sites are cited, and the tone toward the brand. Exposed through a
 REST API and an MCP server for AI agents.
 
-> **Status:** under construction. Steps 1–3 of 7 are done (scaffold and schema; answer-engine adapters; extraction and metrics). Full setup
+> **Status:** under construction. Steps 1–4 of 7 are done (schema; engine adapters; extraction and metrics; scan runner, job queue and cost cap). Full setup
 > and agent docs arrive in step 7. The build spec is in [CLAUDE.md](CLAUDE.md), and design decisions are in
 > [DECISIONS.md](DECISIONS.md).
 

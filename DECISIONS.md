@@ -541,3 +541,80 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
 - **Cost cap:** extraction is estimated as answers × (2,500 input + 300 output tokens) × the extractor price. That's
   about $0.0004 per answer with luna, or about $0.06 for a 50-question, 3-engine scan. It is included in
   `estimate_scan_cost` as its own line in the breakdown (D48) and counts toward `MAX_SCAN_COST_USD` (D3).
+
+## D48. Cost estimate shape: one line per engine, extraction as its own line (Abdullah)
+
+- **What:** `estimateScanCost` returns `lines`. Each engine has
+  `{ kind: "answers", engine, model, units: questions, unitCostUsd, costUsd }`, followed by one
+  `{ kind: "extraction", provider, model, units: answers, unitCostUsd, costUsd }`. It also returns `totalUsd`,
+  `maxScanCostUsd`, `withinCap`, `unavailableEngines` and a `basis` note naming the pricing file date.
+  `run_scan` computes the same estimate and refuses with `cost_cap_exceeded` (HTTP 422). The full estimate is in
+  `details`, so an agent can see which line to cut.
+- **Checked:** with the committed prices, 50 questions on all three engines come to about $12.46 including $0.06 of
+  extraction, which is under the $15 default. A test checks this without making any calls.
+
+## D49. Starting a scan
+
+- **Engines:** the default is every available engine. Asking for an unavailable engine fails with
+  `no_engines_available` and names each one with its reason (for example "OPENAI_API_KEY is not set"). It isn't
+  silently dropped.
+- **Questions:** the default is every active question. Explicit ids must be active and belong to the brand, otherwise
+  the call fails with `validation_error` and lists the bad ids. The ids are snapshotted on the scan.
+- **Sequence numbers:** allocated inside the insert transaction under a per-brand
+  `pg_advisory_xact_lock(hashtext(brandId))`, so concurrent `run_scan` calls get 1, 2, … and never clash. The scan row
+  and its `scan.run` job are inserted in the same transaction, so a scan never exists without its job.
+- **Returns at once** with `{ scanId, seq, status: "queued", estimate }`. Progress is read with `getScanStatus`
+  (expected, answered and failed answers).
+
+## D50. Job queue and worker
+
+- **Claim:** `UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED LIMIT 1)`. Due jobs are claimed oldest first.
+  Several processes can share one database. All times use the database clock (`now()`).
+- **Lease** (`JOB_LEASE_MS`, default 5 minutes): the worker renews `locked_at` every lease/3 while a job runs. A
+  `running` job whose lock is older than the lease belongs to a dead worker and is claimed again, with attempts + 1.
+  If that job had already used its last attempt, it is failed without running.
+- **Retry:** a thrown handler error sends the job back to `queued`. The backoff is 5 s, 20 s, 80 s … capped at 10
+  minutes, up to `JOB_MAX_ATTEMPTS` (default 3). After that the job is `failed`, and for `scan.run` the scan is
+  marked `failed` with the error.
+- **One job at a time per worker.** A scan already runs its calls in parallel, limited per provider. More throughput
+  means more worker processes, not more jobs per process.
+- **In process** with the API by default. `WORKER_ENABLED=false` makes an API-only instance. On SIGTERM the worker
+  stops claiming and lets the current scan finish. If the process is killed instead, the lease takes over.
+- **Lease recovery was kept** (the plan allowed cutting it, D13). It turned out small, and it is tested.
+
+## D51. Scan runner
+
+- **Idempotent and resumable:** existing `(question, engine, sample 0)` answers are skipped, so a retried or resumed
+  scan never pays twice. Stored answers without an extraction are extracted first. Answer and extraction inserts use
+  `ON CONFLICT DO NOTHING` on their unique keys.
+- **Failures are data:** a failed call is stored as an answer with `error`, `searched = false` and its latency. An
+  engine that was available at `run_scan` but isn't when the job runs (for example its key was removed and the app
+  restarted) gives failed answers with the reason. An extraction that throws is logged, and that answer counts as
+  "not extracted".
+- **Status:** `completed` (no failed answers), `partial` (some failed), `failed` (none succeeded; `error` says how
+  many failed). `actual_cost_usd` = Σ answers.cost_usd + Σ extractions.cost_usd for the scan.
+- **Spend guard during the run:** before each call, if what the scan has already spent reaches `MAX_SCAN_COST_USD`,
+  the call is skipped and stored as a failed answer ("MAX_SCAN_COST_USD was reached during the scan"). This protects
+  against an estimate that was badly low. Calls already in flight finish, so the overshoot is at most one batch of
+  concurrent calls.
+- **Seams for later features (not built):**
+  - **Webhooks:** subscribe to `ctx.events` `scan.finished` `{ scanId, brandId, seq, status, actualCostUsd }`.
+  - **Scheduled scans:** call `runScan(ctx, { brandId, triggeredBy })`, after adding a `schedule` value to
+    `triggered_by`.
+  - **Monthly spend cap:** sum `scans.actual_cost_usd` for the month before `runScan` inserts.
+  - **Repeated samples:** loop `sampleIndex` in the runner. It is already part of the answers unique key.
+
+  `docs/extending.md` (step 7) will describe each of these.
+
+## D52. Brand, competitor and question services
+
+- **Domains:** normalised from whatever is typed (`https://www.VividAds.com.au/` becomes `vividads.com.au`). An
+  unusable domain is a `validation_error`.
+- **Names:** unique case-insensitively, so a clash is a `conflict` that includes the existing id. Adding competitors
+  is all-or-nothing.
+- **Questions in bulk:** wording already active for the brand, or repeated in the request (case- and
+  whitespace-insensitive), is **skipped and reported**, not an error. Agents can resend a list safely. The
+  questions service exports only `addQuestions`, `listQuestions` and `deactivateQuestion`, and a test checks there's
+  no way to edit wording (D10). Category and tags are also fixed at creation in the MVP. Deactivating is idempotent.
+- **Zod schemas** for these inputs come in step 5, together with REST and MCP, which share them. That's also where an
+  alias can be given as a plain string as shorthand.

@@ -8,7 +8,7 @@
  *
  * IP addresses, localhost and unparsable input give null.
  */
-import { getDomain } from 'tldts';
+import { getDomain, getHostname } from 'tldts';
 import type { Citation } from '../db/schema.js';
 
 /** Registrable domain of a URL or bare host, lower-case; null when there is none. */
@@ -40,4 +40,14 @@ export function citedDomains(citations: readonly Citation[]): string[] {
     if (d && !out.includes(d)) out.push(d);
   }
   return out;
+}
+
+/**
+ * Normalises a domain typed by a person or agent ("https://www.VividAds.com.au/", "vividads.com.au")
+ * to a lower-case host without "www.". Returns null when it is not a usable domain.
+ */
+export function normalizeDomainInput(input: string): string | null {
+  const host = getHostname(input.trim(), { allowPrivateDomains: true });
+  if (!host || !registrableDomain(host)) return null;
+  return host.toLowerCase().replace(/^www\./, '');
 }

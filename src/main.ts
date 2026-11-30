@@ -1,14 +1,15 @@
 /**
- * Process entry point: config → logger → database (+ migrations) → HTTP server.
- * Later steps add the scan worker and the MCP endpoint to this same process.
+ * Process entry point: config → logger → database (+ migrations) → context → HTTP server and
+ * scan worker in one process. Step 6 adds the MCP endpoint to the same HTTP server.
  */
 import { buildServer } from './api/server.js';
 import { loadDotEnvIfPresent } from './config/dotenv.js';
 import { loadEnv } from './config/env.js';
-import type { AppContext } from './context.js';
+import { createAppContext } from './context.js';
 import { createDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { createLogger } from './logger.js';
+import { createAppWorker } from './scans/job.js';
 
 loadDotEnvIfPresent();
 const env = loadEnv();
@@ -20,15 +21,20 @@ if (env.MIGRATE_ON_START) {
   logger.info('migrations applied');
 }
 
-const ctx: AppContext = { env, db: handle.db, logger };
+const ctx = createAppContext({ env, db: handle.db, logger });
 const app = await buildServer(ctx);
 await app.listen({ host: env.HOST, port: env.PORT });
+
+const worker = env.WORKER_ENABLED ? createAppWorker(ctx) : null;
+worker?.start();
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, 'shutting down');
+  // Stop taking jobs and let the current one finish; an unfinished scan resumes on restart.
+  await worker?.stop();
   await app.close();
   await handle.close();
   process.exit(0);

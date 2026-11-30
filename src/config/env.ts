@@ -110,6 +110,18 @@ export const envSchema = z.object({
   /** A scan whose estimated cost (answers + extraction) is above this is refused. */
   MAX_SCAN_COST_USD: nonNegativeNumber(15),
 
+  /** Run the scan worker in this process. Turn off to run API-only instances. */
+  WORKER_ENABLED: booleanFlag(true),
+  /** How often an idle worker checks for queued jobs. */
+  WORKER_POLL_MS: positiveInt(1000),
+  /**
+   * A running job whose lock is older than this is considered crashed and is claimed again.
+   * The worker renews the lock while a job runs, so long scans are not affected.
+   */
+  JOB_LEASE_MS: positiveInt(300_000),
+  /** Attempts per job before it is marked failed (a failed scan job marks the scan failed). */
+  JOB_MAX_ATTEMPTS: positiveInt(3),
+
   /** Mock engine: share of answers that change between consecutive scans (0..1). */
   MOCK_DRIFT: z.coerce.number().min(0).max(1).default(0.3),
   /** Mock engine: pretend cost per call, so the cost cap can be exercised without real spend. */
