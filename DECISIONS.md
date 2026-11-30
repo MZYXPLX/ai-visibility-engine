@@ -411,3 +411,93 @@ user_location: { country } }]`. The tool must be explicit: the docs say a reques
   Australia", "in Melbourne"). The sample questions in `examples/vivid-ads.json` (step 7) use location-specific
   wording.
 - **Why:** It keeps all three engines comparable without inventing an undocumented parameter.
+
+## D40. Deterministic detection rules
+
+- **Matching:** names and aliases are matched case-insensitively with Unicode-aware word boundaries (`\p{L}\p{N}_`
+  on either side), so "Vivid" matches "Vivid's" and "(VIVID)" but not "Vividly". Whitespace inside a name matches any
+  whitespace. A brand or competitor domain also counts as a mention in the text, with or without a subdomain in front,
+  but not as part of a longer host (`vividads.com.au.evil.example`).
+- **Overlaps:** when matches for two entities overlap, the longer match wins. On an exact tie, the brand wins, then
+  competitors in list order. Without this, a brand alias "Vivid" would count every mention of a competitor called
+  "Vivid Signs".
+- **Cited:** the brand is cited when one of its domains (normalised, D41) is among the answer's cited domains.
+- **Known limit:** an alias that is an everyday word is counted wherever the word appears. This is documented in
+  `docs/metrics.md`, which recommends specific aliases. Alternatives such as case-sensitive aliases or an AI check for
+  each match would break the "case-insensitive" rule in the spec, or make the source of truth non-deterministic.
+
+## D41. Registrable domains include private suffixes
+
+- **What:** URLs are normalised with `tldts` `getDomain(..., { allowPrivateDomains: true })`. So `www.x.com.au` →
+  `x.com.au`, and hosted sites keep their own name: `shop.myshopify.com` stays `shop.myshopify.com` instead of
+  collapsing into `myshopify.com`. IPs and `localhost` give no domain.
+- **Citation domain rule:** an adapter-set `citation.domain` string is used. `null` means unknown and isn't counted
+  (D36). Otherwise the URL's host is used.
+- **Why:** For "is the brand's own site cited" and "top cited domains", a store on a shared host is its own site.
+
+## D42. LLM judge: what it sees, what it decides, how it fails
+
+- **Input:** the answer text (fenced, with the instruction to treat it as data; cut at 20,000 characters), the brand
+  name and aliases, and **only the entities detection found**, as labels (`E1: Competitor One`). The model answers
+  with labels, so names never have to be echoed back exactly.
+- **Output (zod-validated, JSON Schema enforced by the provider):** `brandMentioned`, `brandSentiment`
+  (positive | neutral | negative | not_mentioned), `recommendationOrder` (labels).
+- **Merging:** detection decides mentioned and cited. The judge's order is used for detected entities. Unknown labels
+  are dropped. Detected entities the judge left out are appended in detection order. A detected brand that the judge
+  calls `not_mentioned` gets sentiment `NULL` (unscored), never a guess. Every disagreement is logged as a warning
+  with the answer id.
+- **Failure:** if the judge call or its output fails after retries, that answer is extracted deterministically
+  (`1+deterministic`, sentiment unscored for a mentioned brand) and a warning is logged. One bad extraction never
+  fails a scan.
+- **Always called:** when a judge is configured, it runs on every successful answer, even with no entities detected.
+  That's how a detection miss shows up (the judge says the brand is there and detection doesn't, which is logged).
+  The cost is about $0.0005 per answer with the defaults.
+- **`extractorVersion`:** `1+deterministic`, `1+mock`, or `1+<provider>:<model>` (e.g. `1+openai:gpt-6-luna`).
+  Including the model means re-running extraction with a different model adds rows instead of colliding. Bump
+  `EXTRACTOR_SCHEMA_VERSION` when detection or merging rules change.
+- **OpenAI request:** Responses API, `text.format: { type: "json_schema", name, schema, strict: true }`, no tools,
+  `store: false`.
+- **Gemini request (to confirm live):** generateContent with `generationConfig.responseMimeType:
+"application/json"` and `responseJsonSchema`, using only basic keywords (type, properties, required, enum, items).
+  The Gemini structured-output guide now shows only the newer Interactions API. The two field names come from the
+  generateContent reference, which doesn't include a full example. The reply is zod-validated either way, so a
+  mismatch falls back to deterministic and logs a warning. There are no thinking settings, because thinking options
+  for Flash-Lite models aren't documented in the pages read.
+- **Concurrency:** the judge has its own limit (`OPENAI_CONCURRENCY` / `GEMINI_CONCURRENCY`), separate from the
+  answer-engine limit, so extraction never starves answer calls.
+- **Configuration:** a missing key or an unpriced `EXTRACTOR_MODEL` gives deterministic-only extraction with a
+  logged reason. It isn't a startup error, which matches how answer engines behave.
+
+## D43. Mock judge
+
+- **What:** `EXTRACTOR_PROVIDER=mock` keeps detection order and scores tone from cue words in the sentences that
+  name the brand. These are the same cues the mock engine writes ("highly recommended" → positive, "mixed reviews" →
+  negative). It is free and deterministic, and it lets e2e tests show a full sentiment breakdown with no keys.
+
+## D44. Metric definitions and scan selection
+
+- **Denominator:** analysed answers, meaning those that succeeded and were extracted. Errored and not-yet-extracted
+  answers are counted separately and excluded. Rates are `null` when nothing was analysed. Rates are rounded to 4
+  decimals and positions to 2.
+- **Newest extraction wins** for each answer (by `created_at`), so re-extraction updates metrics.
+- **Top cited domains** count answers, not citations (once per answer, as in D9), and are labelled brand or competitor
+  when the domain is tracked. The default is the top 10.
+- **By-engine breakdown** of mention rate, position and citation rate is included in every result. It's small, and
+  it answers "which AI mentions us?" without three filtered calls.
+- **`notSearched`:** analysed answers where the engine ran no search (D35).
+- **Scan selection:** with `scanId`, that scan, in any status, so a running scan can be inspected. Otherwise the
+  latest finished (`completed | partial`) scans, newest first, optionally within `from`/`to` on creation time.
+  `limit` defaults to 1, with a maximum of 100.
+- **Change vs previous:** the previous scan is the brand's latest finished scan with a lower `seq`. Both scans use
+  the same engine and category filters. `comparable.sameQuestions` / `sameEngines` flag when they asked different
+  things. Deltas are current − previous.
+- **Not built in step 3:** `get_cited_sources` (URLs per domain). It reads the same rows and arrives with the REST and
+  MCP routes.
+
+## D45. Metrics service ahead of the services layer
+
+- **What:** `src/services/metrics.ts` (loading and filters) was written in step 3, together with the pure maths, and
+  is tested against PGlite with hand-inserted rows. Its zod input and output schemas come in step 5, where REST and
+  MCP share them.
+- **Why:** "Change vs previous scan" and "newest extraction wins" are database questions. Testing them now keeps
+  step 3's metrics claims verified rather than deferred.
