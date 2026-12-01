@@ -250,6 +250,8 @@ describe('REST v1: errors', () => {
       ['POST', '/v1/brands', { name: 'X', website: 'x.com' }],
       ['GET', `/v1/brands/${brandId}/metrics?engines=chatgpt`, undefined],
       ['GET', `/v1/brands/${brandId}/metrics?limit=0`, undefined],
+      ['GET', `/v1/brands/${brandId}/metrics?limit=101`, undefined],
+      ['GET', `/v1/brands/${brandId}/sources?limit=101`, undefined],
       ['POST', `/v1/brands/${brandId}/questions`, { questions: [] }],
       ['POST', '/v1/brands', { name: 'Y', domains: ['not a domain'] }],
     ] as const) {
@@ -280,7 +282,7 @@ describe('REST v1: errors', () => {
       status: 422,
       body: { error: { code: 'no_engines_available' } },
     });
-    expect(JSON.stringify(engine.body)).toContain('not listed in ENGINES');
+    expect(JSON.stringify(engine.body)).toContain('not enabled on this server');
 
     // 401 is documented and shaped the same.
     const anon = await t.app.inject({ method: 'GET', url: `/v1/brands/${brandId}` });
@@ -412,5 +414,36 @@ describe('OpenAPI', () => {
     expect(names).toEqual(
       expect.arrayContaining(['path:brandId', 'query:engines', 'query:from', 'query:limit']),
     );
+    expect(doc.paths['/v1/engines']?.get?.operationId).toBe('list_engines');
+  });
+
+  it('lists the engines at GET /v1/engines', async () => {
+    const { call } = await app();
+    const res = await call<{ engines: Record<string, unknown>[] }>('GET', '/v1/engines');
+    expect(res.status).toBe(200);
+    expect(res.body.engines).toEqual([
+      {
+        id: 'openai',
+        available: false,
+        isMock: false,
+        model: 'gpt-6.2-astra',
+        reason: 'not enabled on this server (ENGINES setting)',
+      },
+      {
+        id: 'gemini',
+        available: false,
+        isMock: false,
+        model: 'gemini-3.8-flash',
+        reason: 'not enabled on this server (ENGINES setting)',
+      },
+      {
+        id: 'perplexity',
+        available: false,
+        isMock: false,
+        model: 'perplexity/sonar',
+        reason: 'not enabled on this server (ENGINES setting)',
+      },
+      { id: 'mock', available: true, isMock: true, model: 'mock-1', reason: null },
+    ]);
   });
 });

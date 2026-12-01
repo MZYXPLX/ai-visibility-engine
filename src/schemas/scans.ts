@@ -1,7 +1,7 @@
 /** Scan schemas: cost estimate, started scan, scan status. */
 import { z } from 'zod';
 import { scanStatusEnum, triggeredByEnum } from '../db/schema.js';
-import { EngineIdSchema, EngineListInput, Id, Timestamp, UsdAmount } from './common.js';
+import { EngineIdSchema, EngineListInput, Id, IsMock, Timestamp, UsdAmount } from './common.js';
 
 /** What to scan. Shared by estimate_scan_cost and run_scan, so the two always agree. */
 export const ScanRequestInput = z.strictObject({
@@ -41,9 +41,18 @@ export const ScanEstimateOut = z.object({
     .array(z.discriminatedUnion('kind', [AnswerCostLine, ExtractionCostLine]))
     .describe('One line per engine, then one line for extraction.'),
   totalUsd: UsdAmount,
-  maxScanCostUsd: UsdAmount,
-  withinCap: z.boolean().describe('false means run_scan will refuse this scan.'),
-  unavailableEngines: z.array(z.object({ id: EngineIdSchema, reason: z.string() })),
+  maxScanCostUsd: UsdAmount.describe("The server's per-scan cost limit, set by the operator"),
+  withinCap: z
+    .boolean()
+    .describe(
+      "false means run_scan will refuse this scan: it is above the server's per-scan cost limit.",
+    ),
+  enginesNotRunning: z
+    .array(z.object({ id: EngineIdSchema, reason: z.string() }))
+    .describe(
+      'Every engine that will not run in this scan, and why: unavailable on this server (for example no API key set) or available but not requested.',
+    ),
+  isMock: IsMock,
   basis: z.string(),
 });
 
@@ -51,6 +60,7 @@ export const StartedScanOut = z.object({
   scanId: Id,
   seq: z.int(),
   status: z.literal('queued'),
+  isMock: IsMock,
   estimate: ScanEstimateOut,
 });
 
@@ -67,9 +77,10 @@ export const ScanStatusOut = z.object({
     .enum(['cost_cap'])
     .nullable()
     .describe(
-      '"cost_cap" when the scan stopped because actual spend reached MAX_SCAN_COST_USD; the calls not made are in progress.skipped.',
+      '"cost_cap" when the scan stopped because actual spend reached the server\'s per-scan cost limit; the calls not made are in progress.skipped.',
     ),
   engines: z.array(EngineIdSchema),
+  isMock: IsMock,
   questionCount: z.int(),
   progress: z.object({
     expectedAnswers: z.int().describe('questions × engines'),

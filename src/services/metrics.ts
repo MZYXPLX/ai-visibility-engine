@@ -64,11 +64,21 @@ export interface ScanChange {
   delta: MetricsDelta;
 }
 
+/** Engines whose answers a result covers: the scan's engines, narrowed by the engines filter. */
+export function enginesInScope(
+  scanEngines: EngineId[],
+  filter: EngineId[] | undefined,
+): EngineId[] {
+  return filter && filter.length > 0 ? scanEngines.filter((e) => filter.includes(e)) : scanEngines;
+}
+
 export interface ScanMetricsResult {
   scanId: string;
   seq: number;
   status: Scan['status'];
   engines: EngineId[];
+  /** True when the answers in scope include mock-engine answers (D65). */
+  isMock: boolean;
   createdAt: Date;
   finishedAt: Date | null;
   metrics: ScanMetrics;
@@ -78,6 +88,8 @@ export interface ScanMetricsResult {
 
 export interface MetricsResult {
   brandId: string;
+  /** True when any scan in the result includes mock-engine answers (D65). */
+  isMock: boolean;
   scans: ScanMetricsResult[];
 }
 
@@ -137,13 +149,14 @@ export async function getMetrics(db: Db, query: MetricsQuery): Promise<MetricsRe
       seq: scan.seq,
       status: scan.status,
       engines: scan.engines,
+      isMock: enginesInScope(scan.engines, query.engines).includes('mock'),
       createdAt: scan.createdAt,
       finishedAt: scan.finishedAt,
       metrics,
       change,
     });
   }
-  return { brandId: brand.id, scans: results };
+  return { brandId: brand.id, isMock: results.some((r) => r.isMock), scans: results };
 }
 
 /** The scans a metrics or sources query is about (see the selection rules at the top). */

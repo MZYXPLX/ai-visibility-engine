@@ -45,6 +45,7 @@ So REST, OpenAPI and MCP can't drift apart: a test compares the MCP and REST JSO
 
 | Operation             | Method and path                                             | Reads only |
 | --------------------- | ----------------------------------------------------------- | ---------- |
+| `list_engines`        | `GET /v1/engines`                                           | yes        |
 | `list_brands`         | `GET /v1/brands`                                            | yes        |
 | `create_brand`        | `POST /v1/brands`                                           |            |
 | `get_brand`           | `GET /v1/brands/:brandId`                                   | yes        |

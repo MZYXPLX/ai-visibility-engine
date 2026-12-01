@@ -25,7 +25,9 @@ export const createBrandOp = defineOperation({
       .string()
       .regex(/^[A-Za-z]{2}$/)
       .optional()
-      .describe('ISO 3166-1 alpha-2 country used as the search location. Default "AU".'),
+      .describe(
+        'ISO 3166-1 alpha-2 country, default "AU". Used to localise web search where the engine supports it: OpenAI yes (search location); Perplexity yes, as its docs describe (not yet tested live); Gemini no (it has no location setting), so put the place in the question wording.',
+      ),
     language: z
       .string()
       .regex(/^[A-Za-z]{2,3}$/)

@@ -27,7 +27,7 @@ export interface Operation<I extends z.ZodObject = z.ZodObject, O extends z.ZodT
   description: string;
   /** OpenAPI tag. */
   tag: 'brands' | 'questions' | 'scans' | 'insights';
-  /** Exposed as an MCP tool. REST exposes every operation. All 12 are exposed today (D58). */
+  /** Exposed as an MCP tool. REST exposes every operation. All 13 are exposed today (D58). */
   mcp: boolean;
   /** Changes nothing (MCP readOnlyHint), so agents may call it freely. */
   readOnly: boolean;

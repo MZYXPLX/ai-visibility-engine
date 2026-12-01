@@ -34,7 +34,8 @@ export const BoolInput = z
 /** An integer given as JSON or as a query-string value. */
 export const intInput = (min: number, max: number) =>
   z
-    .union([z.int(), z.string().regex(/^\d+$/)])
+    // Bounds on the input side too, so the JSON Schema agents see (MCP, OpenAPI) states them.
+    .union([z.int().min(min).max(max), z.string().regex(/^\d+$/)])
     .transform(Number)
     .pipe(z.int().min(min).max(max));
 
@@ -48,6 +49,18 @@ export const DateInput = z
 export const Timestamp = z.date();
 
 export const UsdAmount = z.number().describe('US dollars');
+
+/**
+ * Mock labelling (D65): set on every scan, estimate, metrics and sources result. The one-line
+ * summaries of such results start with MOCK_PREFIX, so mock data never reads like real results.
+ */
+export const IsMock = z
+  .boolean()
+  .describe(
+    'true when the result includes answers from the mock engine, which are made up for testing. Never report mock results as real visibility data.',
+  );
+export const MOCK_PREFIX = 'MOCK DATA: ';
+export const mockPrefix = (isMock: boolean) => (isMock ? MOCK_PREFIX : '');
 
 /** The one error shape every REST error uses. MCP tool errors carry the same code and message. */
 export const ErrorBody = z.object({

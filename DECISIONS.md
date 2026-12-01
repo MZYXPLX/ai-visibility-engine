@@ -851,3 +851,87 @@ undefined`) and a plain JSON response (`enableJsonResponse`). Any replica can an
 - **Doc fix:** the handover's and README's PowerShell `Invoke-RestMethod` examples used `localhost:3000/…` without
   a scheme, which Windows PowerShell 5.1 rejects ("The URI prefix is not recognized"). They now use `http://`. The
   documented PowerShell command that writes `.env` was also checked: no byte-order mark, and compose reads it.
+
+## D65. Mock results are labelled `isMock` and `MOCK DATA:` (Abdullah, from the real-agent test)
+
+- **What:** every scan, estimate, metrics and sources result says whether it includes mock-engine answers:
+  `isMock` on `estimate_scan_cost`, `run_scan`, `get_scan_status`, `get_cited_sources`, and on `get_metrics` both at
+  the top level and per scan. When it is true, the operation's one-line summary starts with `MOCK DATA:`. The MCP
+  instructions and the tool descriptions tell agents never to present mock results as real.
+- **Rule:** a result is mock when the engines it covers include `mock`: the scan's engines, narrowed by the
+  `engines` filter for metrics and sources. A scan that mixed mock and real engines is mock unless the filter leaves
+  only real engines. An empty sources result (no finished scan) is not mock.
+- **Why:** the agent test showed mock-only scans reading exactly like real findings ("mentioned in 80% of answers").
+  An agent passing that on to a person would be reporting made-up numbers.
+- **Also on the estimate** (not only results with answers): an estimate for a mock scan is a plan for made-up data,
+  and labelling it costs nothing.
+- **Alternatives:** a separate `dataSource` field with several values (more than the MVP needs); labelling only the
+  summary (agents reading the JSON would miss it).
+
+## D66. `list_engines` tool and `GET /v1/engines`
+
+- **What:** lists all four engines the code knows (openai, gemini, perplexity, mock) with `available`, `isMock`,
+  `model` (the model it uses, or would use once enabled) and `reason` (null when available). The registry now builds
+  this catalog (`EngineRegistry.catalog`) once at startup.
+- **Reasons, in plain words with the setting to change:** `no API key set (OPENAI_API_KEY)`,
+  `not enabled on this server (ENGINES setting)`, the mock adds `; the mock engine is for testing`, and an unpriced
+  model keeps its existing message. The old "OPENAI_API_KEY is not set" wording changed with it.
+- **13 operations and tools now.** `list_engines` is first in the MCP workflow instructions.
+
+## D67. The estimate lists every engine that won't run (`enginesNotRunning`)
+
+- **What:** `estimate_scan_cost` (and the estimate inside `run_scan` and in a `cost_cap_exceeded` error) has
+  `enginesNotRunning: [{ id, reason }]` for every known engine not in the scan, whether or not `engines` was given.
+  Reasons are the catalog's (D66), or `available, but not requested for this scan`. The summary ends with
+  "Not running: …".
+- **Replaces `unavailableEngines`**, which listed only engines named in `ENGINES` that lacked a key, so an engine
+  missing from `ENGINES` silently didn't appear. Renamed rather than extended because the meaning changed. Nothing
+  outside this repo used the old field yet.
+- The `no_engines_available` error lists the catalog reasons too.
+
+## D68. Metric definitions stated everywhere; `totalMentions` renamed `sumOfAnswerCounts`
+
+- **Definitions** now stated the same way in the `get_metrics` description, the output schema descriptions
+  (OpenAPI and MCP), `docs/metrics.md` and `docs/agents.md`:
+  - **Average position:** the brand's rank among the tracked brands (the brand and its competitors) mentioned in that
+    answer, 1 = named first, averaged over the answers that mention it (D8).
+  - **Share of voice** counts answers that mention each tracked brand, not raw mentions (D9).
+- **Rename:** `shareOfVoice.totalMentions` → `shareOfVoice.sumOfAnswerCounts`. It was always the sum of answer counts
+  (brand + each competitor), never a count of mentions, and the old name misled the test agent.
+- **Alternatives:** keep the name and explain it in the description (the name would still mislead anyone reading the
+  JSON); `totalAnswers` (confusable with `answers.total`).
+
+## D69. Integer limits state their bounds in the published schema
+
+- **What:** `intInput(min, max)` (used for `limit`, `topDomains`, `urlsPerDomain`) now puts the bounds on the input
+  side as well. Before, the bounds were only checked after the string-to-number conversion, so the JSON Schema agents
+  saw (MCP, OpenAPI) allowed any integer although the description said "max 100". The descriptions now say "1–100"
+  (and "1–50" for `urlsPerDomain`). Values out of range were already rejected; that is unchanged and now tested for
+  `limit=101` too.
+
+## D70. Agent-facing wording: cost limit, localisation, polling, categories
+
+- **Cost limit:** tool descriptions, schema descriptions, the MCP instructions and the `cost_cap_exceeded` message
+  say "the server's per-scan cost limit, set by the operator" instead of `MAX_SCAN_COST_USD`. An agent can't change
+  an environment variable; it can ask a person. A test checks that no tool description or the instructions mention
+  the variable. Docs for operators still name it.
+- **`create_brand` country:** says which engines localise: OpenAI yes (search location), Perplexity yes as its docs
+  describe (not yet live-tested), Gemini no (put the place in the question).
+- **`get_scan_status` polling:** mock scans finish in seconds (poll every 2–5 s). Real engines: about 10–60 s per
+  answer, 4 calls at a time per engine by default, so roughly 5–15 minutes for 50 questions on three engines; poll
+  every 30–60 s. These timings are estimates, stated as such, until live scans measure them.
+- **`add_questions`:** keep category names consistent (exact match in the metrics filter), reuse existing ones.
+
+## D71. Pre-handover cleanup (2026-12-01)
+
+- **`CLAUDE.md` and `.claude/` are gitignored, and `CLAUDE.md` is untracked** (`git rm --cached`; the file stays on
+  disk). They are instructions and settings for the AI coding agent that built the MVP, not part of the product.
+  `CLAUDE.md` is still in the history: it was added in commit `4add20b` (step 1) and never changed. Removing it from
+  history needs a history rewrite, which was not done (Abdullah's call).
+- **Secrets check:** no `.env` file has ever been committed (`git log --all -- .env` is empty; only `.env.example`,
+  which has empty values). All 11 commits on every ref were scanned for provider key formats (`sk-`, `AIza`,
+  `pplx-`, private keys, GitHub, Slack and AWS tokens), long hex strings and key/secret/password assignments. The
+  only hits are obvious test placeholders in tests (`sk-test`, `sk-fake`, `test-api-key-0123456789`) and the compose
+  database's local default password `visibility`. The API key in the local `.env` appears in no commit.
+- **Docs:** the handover now says to set `POSTGRES_PASSWORD` on a server and to leave `mock` out of `ENGINES` in
+  production.

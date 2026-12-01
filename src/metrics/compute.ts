@@ -70,13 +70,19 @@ export interface ScanMetrics {
   };
   /** Share of analysed answers that mention the brand (0..1); null when nothing was analysed. */
   mentionRate: number | null;
-  /** Mean brand position (rank among tracked entities, 1 = first) when mentioned. */
+  /**
+   * Mean brand position when mentioned. Position = the brand's rank among the tracked businesses
+   * (brand + competitors) mentioned in that answer, 1 = named first (D8).
+   */
   averagePosition: number | null;
   /** Share of analysed answers citing one of the brand's own domains. */
   citationRate: number | null;
   shareOfVoice: {
-    /** Brand-mentioning answers + each competitor's mentioning answers. */
-    totalMentions: number;
+    /**
+     * Sum of the answer counts below: answers mentioning the brand + answers mentioning each
+     * competitor. The denominator of every share. Counts answers, not raw mentions (D9).
+     */
+    sumOfAnswerCounts: number;
     brand: { answers: number; share: number | null };
     competitors: { competitorId: string; name: string; answers: number; share: number | null }[];
   };
@@ -169,7 +175,7 @@ export function computeMetrics(
       r.extraction.competitorsMentioned.some((m) => m.competitorId === c.id),
     ).length,
   }));
-  const totalMentions = brandAnswers + competitorAnswers.reduce((sum, c) => sum + c.answers, 0);
+  const sumOfAnswerCounts = brandAnswers + competitorAnswers.reduce((sum, c) => sum + c.answers, 0);
 
   // Cited domains: answers citing each domain, labelled with their owner when tracked.
   const owners = domainOwners(subject);
@@ -211,9 +217,12 @@ export function computeMetrics(
     },
     ...coreRates(analysed),
     shareOfVoice: {
-      totalMentions,
-      brand: { answers: brandAnswers, share: ratio(brandAnswers, totalMentions) },
-      competitors: competitorAnswers.map((c) => ({ ...c, share: ratio(c.answers, totalMentions) })),
+      sumOfAnswerCounts,
+      brand: { answers: brandAnswers, share: ratio(brandAnswers, sumOfAnswerCounts) },
+      competitors: competitorAnswers.map((c) => ({
+        ...c,
+        share: ratio(c.answers, sumOfAnswerCounts),
+      })),
     },
     topCitedDomains,
     sentiment,

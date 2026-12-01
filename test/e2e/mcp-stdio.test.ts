@@ -37,7 +37,7 @@ describe('MCP over stdio', () => {
     const client = new Client({ name: 'e2e-stdio', version: '1.0.0' });
     try {
       await client.connect(transport);
-      expect((await client.listTools()).tools).toHaveLength(12);
+      expect((await client.listTools()).tools).toHaveLength(13);
 
       const created = await callTool<{ brand: { id: string } }>(client, 'create_brand', {
         name: 'Vivid Ads',
@@ -64,7 +64,7 @@ describe('MCP over stdio', () => {
       }
       expect(status).toBe('completed');
       const metrics = await callTool(client, 'get_metrics', { brandId });
-      expect(metrics.summary).toMatch(/^Scan #1: mentioned in \d+% of 2 answers/);
+      expect(metrics.summary).toMatch(/^MOCK DATA: Scan #1: mentioned in \d+% of 2 answers/);
 
       // Logs went to stderr (and the protocol on stdout kept working throughout).
       expect(stderr).toContain('MCP stdio server ready');

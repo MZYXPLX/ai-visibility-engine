@@ -9,12 +9,12 @@
  * Adding a provider: see docs/extending.md ("Add an answer engine").
  */
 import pLimit from 'p-limit';
-import type { Env, EngineId } from '../config/env.js';
+import { ENGINE_IDS, type Env, type EngineId } from '../config/env.js';
 import type { Logger } from '../logger.js';
 import type { AdapterConfig } from './adapter.js';
 import { createGeminiEngine } from './gemini/index.js';
 import type { HttpDeps } from './http.js';
-import { createMockEngine, type MockConfig } from './mock/index.js';
+import { createMockEngine, MOCK_MODEL, type MockConfig } from './mock/index.js';
 import { createOpenAIEngine } from './openai/index.js';
 import { createPerplexityEngine } from './perplexity/index.js';
 import type { PricingFile } from './pricing.js';
@@ -25,10 +25,27 @@ export interface UnavailableEngine {
   reason: string;
 }
 
+/** One known engine as list_engines reports it: available or not, and why. */
+export interface EngineInfo {
+  id: EngineId;
+  available: boolean;
+  /** True for the mock engine: its answers are made up, for testing only. */
+  isMock: boolean;
+  /** Model it uses (or would use once enabled). */
+  model: string;
+  /** Why it is unavailable; null when available. */
+  reason: string | null;
+}
+
+export const NOT_ENABLED_REASON = 'not enabled on this server (ENGINES setting)';
+
 export interface EngineRegistry {
   /** Engines that can be used, in ENGINES order. */
   readonly availableIds: EngineId[];
+  /** Engines listed in ENGINES that cannot be used, with the reason. */
   readonly unavailable: UnavailableEngine[];
+  /** Every engine the code knows (openai, gemini, perplexity, mock), available or not. */
+  readonly catalog: EngineInfo[];
   /**
    * The engines to use for one scan. The mock gets the scan's context (brand, competitors,
    * sequence); real adapters are shared instances and never see it.
@@ -93,7 +110,7 @@ export function createEngineRegistry({
     const def = REAL_ENGINES[id];
     const apiKey = def.key(env);
     if (!apiKey) {
-      unavailable.push({ id, reason: `${id.toUpperCase()}_API_KEY is not set` });
+      unavailable.push({ id, reason: `no API key set (${id.toUpperCase()}_API_KEY)` });
       continue;
     }
     const enginePricing = pricing.engines[id];
@@ -122,9 +139,23 @@ export function createEngineRegistry({
   const availableIds = env.ENGINES.filter((id) => id === 'mock' || real.has(id));
   if (unavailable.length > 0) logger?.info({ unavailable }, 'some answer engines are unavailable');
 
+  const catalog: EngineInfo[] = ENGINE_IDS.map((id) => {
+    const isMock = id === 'mock';
+    const model = isMock
+      ? MOCK_MODEL
+      : (real.get(id)?.model ?? REAL_ENGINES[id].model(env) ?? pricing.engines[id].defaultModel);
+    const available = availableIds.includes(id);
+    const reason = available
+      ? null
+      : (unavailable.find((u) => u.id === id)?.reason ??
+        (isMock ? `${NOT_ENABLED_REASON}; the mock engine is for testing` : NOT_ENABLED_REASON));
+    return { id, available, isMock, model, reason };
+  });
+
   return {
     availableIds,
     unavailable,
+    catalog,
     forScan(ids, context) {
       return ids.map((id) => {
         if (!availableIds.includes(id)) throw new Error(`Engine "${id}" is not available`);

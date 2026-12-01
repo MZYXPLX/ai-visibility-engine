@@ -12,11 +12,13 @@ import { getCitedSourcesOp } from './get-cited-sources.js';
 import { getMetricsOp } from './get-metrics.js';
 import { getScanStatusOp } from './get-scan-status.js';
 import { listBrandsOp } from './list-brands.js';
+import { listEnginesOp } from './list-engines.js';
 import { listQuestionsOp } from './list-questions.js';
 import { runScanOp } from './run-scan.js';
 import type { Operation } from './types.js';
 
 export const OPERATIONS: readonly Operation[] = [
+  listEnginesOp,
   listBrandsOp,
   createBrandOp,
   getBrandOp,
@@ -42,6 +44,7 @@ export {
   getMetricsOp,
   getScanStatusOp,
   listBrandsOp,
+  listEnginesOp,
   listQuestionsOp,
   runScanOp,
 };

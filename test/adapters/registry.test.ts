@@ -15,7 +15,7 @@ describe('engine registry', () => {
     });
     expect(reg.availableIds).toEqual([]);
     expect(reg.unavailable.map((u) => u.id)).toEqual(['openai', 'gemini', 'perplexity']);
-    expect(reg.unavailable[0]?.reason).toBe('OPENAI_API_KEY is not set');
+    expect(reg.unavailable[0]?.reason).toBe('no API key set (OPENAI_API_KEY)');
   });
 
   it('makes keyed engines available with the default model from the pricing file', () => {

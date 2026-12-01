@@ -17,7 +17,7 @@ import { answers, extractions, questions, type Scan } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { citationDomain, normalizeDomainInput, registrableDomain } from '../extraction/domains.js';
 import { domainOwners } from '../metrics/compute.js';
-import { loadSubject, selectScans } from './metrics.js';
+import { enginesInScope, loadSubject, selectScans } from './metrics.js';
 
 export const MAX_SOURCE_DOMAINS = 100;
 export const MAX_URLS_PER_DOMAIN = 50;
@@ -55,6 +55,8 @@ export interface CitedDomain {
 
 export interface CitedSourcesResult {
   brandId: string;
+  /** True when the answers in scope include mock-engine answers (D65). */
+  isMock: boolean;
   /** null when the brand has no finished scan yet (and no scanId was given). */
   scan: (Pick<Scan, 'seq' | 'status' | 'createdAt'> & { scanId: string }) | null;
   analysedAnswers: number;
@@ -81,6 +83,7 @@ export async function getCitedSources(
   const [scan] = await selectScans(db, { brandId: brand.id, scanId: query.scanId, limit: 1 });
   const empty: CitedSourcesResult = {
     brandId: brand.id,
+    isMock: false,
     scan: null,
     analysedAnswers: 0,
     unknownDomainCitations: 0,
@@ -180,6 +183,7 @@ export async function getCitedSources(
 
   return {
     brandId: brand.id,
+    isMock: enginesInScope(scan.engines, query.engines).includes('mock'),
     scan: scanInfo,
     analysedAnswers: rows.length,
     unknownDomainCitations: unknown,

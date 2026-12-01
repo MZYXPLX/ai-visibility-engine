@@ -19,6 +19,7 @@ import {
   getMetricsOp,
   getScanStatusOp,
   listBrandsOp,
+  listEnginesOp,
   listQuestionsOp,
   runScanOp,
   type Operation,
@@ -34,6 +35,7 @@ export interface RestRoute {
 }
 
 export const V1_ROUTES: readonly RestRoute[] = [
+  { method: 'GET', url: '/v1/engines', op: listEnginesOp },
   { method: 'GET', url: '/v1/brands', op: listBrandsOp },
   { method: 'POST', url: '/v1/brands', op: createBrandOp, status: 201 },
   { method: 'GET', url: '/v1/brands/:brandId', op: getBrandOp },

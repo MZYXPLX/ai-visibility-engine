@@ -120,6 +120,7 @@ with every input and output schema, is at `/docs` (`/docs/json` for the raw docu
 
 | Method and path                                             | Operation             |
 | ----------------------------------------------------------- | --------------------- |
+| `GET /v1/engines`                                           | `list_engines`        |
 | `GET /v1/brands`                                            | `list_brands`         |
 | `POST /v1/brands`                                           | `create_brand`        |
 | `GET /v1/brands/:brandId`                                   | `get_brand`           |
@@ -162,7 +163,7 @@ Errors always look like `{ "error": { "code", "message", "details"? } }`; the co
 
 ## Connect an agent over MCP
 
-The MCP server offers 12 tools, the same operations as the REST API: `list_brands`, `create_brand`, `get_brand`,
+The MCP server offers 13 tools, the same operations as the REST API: `list_engines`, `list_brands`, `create_brand`, `get_brand`,
 `add_competitors`, `add_questions`, `list_questions`, `deactivate_question`, `estimate_scan_cost`, `run_scan`,
 `get_scan_status`, `get_metrics` and `get_cited_sources`. Each result is a one-line summary followed by compact
 JSON. The recommended workflow is in [docs/agents.md](docs/agents.md).

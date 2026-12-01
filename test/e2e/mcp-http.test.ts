@@ -85,7 +85,7 @@ describe('MCP over HTTP: tools', () => {
 
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(OPERATIONS.map((o) => o.name).sort());
-    expect(tools).toHaveLength(12);
+    expect(tools).toHaveLength(13);
     for (const tool of tools) {
       expect(tool.description, tool.name).toContain('Example arguments: {');
       expect(tool.inputSchema.type).toBe('object');
@@ -102,6 +102,43 @@ describe('MCP over HTTP: tools', () => {
     ).aliases;
     expect(JSON.stringify(aliases)).toContain('"anyOf"');
     expect(byName.get_scan_status?.inputSchema.required).toEqual(['scanId']);
+    // Integer limits show their bounds in the JSON Schema agents see, not just in validation.
+    const limitSchema = JSON.stringify(
+      (byName.get_metrics?.inputSchema.properties as Record<string, unknown>).limit,
+    );
+    expect(limitSchema).toContain('"minimum":1');
+    expect(limitSchema).toContain('"maximum":100');
+    // Agent-facing text names the cost limit in plain words, not by its environment variable.
+    for (const tool of tools)
+      expect(tool.description, tool.name).not.toContain('MAX_SCAN_COST_USD');
+    expect(client.getInstructions()).not.toContain('MAX_SCAN_COST_USD');
+  });
+
+  it('lists every engine with its availability, model and reason', async () => {
+    const { url } = await serve();
+    client = await connect(url);
+    const engines = await callTool<{
+      engines: { id: string; available: boolean; isMock: boolean; reason: string | null }[];
+    }>(client, 'list_engines');
+    expect(engines.json.engines.map((e) => e.id)).toEqual([
+      'openai',
+      'gemini',
+      'perplexity',
+      'mock',
+    ]);
+    expect(engines.json.engines.find((e) => e.id === 'mock')).toMatchObject({
+      available: true,
+      isMock: true,
+      reason: null,
+    });
+    expect(engines.json.engines.find((e) => e.id === 'openai')).toMatchObject({
+      available: false,
+      isMock: false,
+      reason: 'not enabled on this server (ENGINES setting)',
+    });
+    expect(engines.summary).toMatch(
+      /^Available: mock \(MOCK, test data only\)\. Unavailable: openai: /,
+    );
   });
 
   it('runs the core loop through tools only, with the same JSON as REST', async () => {
@@ -141,17 +178,28 @@ describe('MCP over HTTP: tools', () => {
     expect((await callTool(client, 'list_questions', { brandId })).summary).toBe('3 questions.');
     expect((await callTool(client, 'list_brands')).summary).toBe('1 brand: Vivid Ads');
 
-    const estimate = await callTool<{ withinCap: boolean }>(client, 'estimate_scan_cost', {
-      brandId,
-      engines: 'mock',
-    });
-    expect(estimate.json.withinCap).toBe(true);
-    expect(estimate.summary).toContain('within the cap');
+    const estimate = await callTool<{
+      withinCap: boolean;
+      isMock: boolean;
+      enginesNotRunning: { id: string }[];
+    }>(client, 'estimate_scan_cost', { brandId, engines: 'mock' });
+    expect(estimate.json).toMatchObject({ withinCap: true, isMock: true });
+    expect(estimate.json.enginesNotRunning.map((e) => e.id)).toEqual([
+      'openai',
+      'gemini',
+      'perplexity',
+    ]);
+    expect(estimate.summary).toMatch(/^MOCK DATA: 3 questions × 1 engine \(mock\)/);
+    expect(estimate.summary).toContain('within the per-scan cost limit of $15.00');
+    expect(estimate.summary).toContain('Not running: openai: not enabled on this server');
 
-    const started = await callTool<{ scanId: string; seq: number }>(client, 'run_scan', {
-      brandId,
-    });
-    expect(started.summary).toMatch(/^Scan #1 queued/);
+    const started = await callTool<{ scanId: string; seq: number; isMock: boolean }>(
+      client,
+      'run_scan',
+      { brandId },
+    );
+    expect(started.summary).toMatch(/^MOCK DATA: Scan #1 queued/);
+    expect(started.json.isMock).toBe(true);
     const { scanId } = started.json;
     await t.worker.drain();
 
@@ -160,13 +208,25 @@ describe('MCP over HTTP: tools', () => {
       status: 'completed',
       triggeredBy: 'mcp',
       stopReason: null,
+      isMock: true,
     });
-    expect(status.summary).toBe('Scan #1 completed: 3/3 done, cost $0.00.');
+    expect(status.summary).toBe('MOCK DATA: Scan #1 completed: 3/3 done, cost $0.00.');
 
-    const metrics = await callTool(client, 'get_metrics', { brandId });
-    expect(metrics.summary).toMatch(/^Scan #1: mentioned in \d+% of 3 answers/);
-    const sources = await callTool(client, 'get_cited_sources', { brandId, limit: 5 });
-    expect(sources.summary).toMatch(/^Scan #1: \d+ domains? cited across 3 answers\./);
+    // Every scan, metrics and sources result from the mock engine is labelled (D65).
+    const metrics = await callTool<{ isMock: boolean; scans: { isMock: boolean }[] }>(
+      client,
+      'get_metrics',
+      { brandId },
+    );
+    expect(metrics.summary).toMatch(/^MOCK DATA: Scan #1: mentioned in \d+% of 3 answers/);
+    expect(metrics.json.isMock).toBe(true);
+    expect(metrics.json.scans[0]!.isMock).toBe(true);
+    const sources = await callTool<{ isMock: boolean }>(client, 'get_cited_sources', {
+      brandId,
+      limit: 5,
+    });
+    expect(sources.summary).toMatch(/^MOCK DATA: Scan #1: \d+ domains? cited across 3 answers\./);
+    expect(sources.json.isMock).toBe(true);
 
     // Identical to the REST responses for the same operations.
     for (const [path, mcpJson] of [
@@ -229,6 +289,9 @@ describe('MCP over HTTP: tools', () => {
     );
     expect(capped.isError).toBe(true);
     expect(capped.summary).toMatch(/^Error \(cost_cap_exceeded\)/);
+    expect(capped.summary).toContain(
+      "the server's per-scan cost limit of $1.00, set by the operator",
+    );
     expect(capped.json.error.details.estimate.totalUsd).toBe(2);
   });
 });

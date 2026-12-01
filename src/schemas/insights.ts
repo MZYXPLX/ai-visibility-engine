@@ -3,7 +3,15 @@ import { z } from 'zod';
 import { scanStatusEnum } from '../db/schema.js';
 import { MAX_METRICS_SCANS } from '../services/metrics.js';
 import { MAX_SOURCE_DOMAINS, MAX_URLS_PER_DOMAIN } from '../services/sources.js';
-import { DateInput, EngineIdSchema, EngineListInput, Id, intInput, Timestamp } from './common.js';
+import {
+  DateInput,
+  EngineIdSchema,
+  EngineListInput,
+  Id,
+  intInput,
+  IsMock,
+  Timestamp,
+} from './common.js';
 
 /** Filters shared by get_metrics and get_cited_sources. */
 const scanFilters = {
@@ -25,8 +33,10 @@ export const MetricsInput = z.strictObject({
   to: DateInput.optional().describe('Only scans created at or before this time'),
   limit: intInput(1, MAX_METRICS_SCANS)
     .optional()
-    .describe(`How many scans, newest first (default 1, max ${MAX_METRICS_SCANS})`),
-  topDomains: intInput(1, 100).optional().describe('Top cited domains per scan (default 10)'),
+    .describe(`How many scans, newest first (default 1, 1–${MAX_METRICS_SCANS})`),
+  topDomains: intInput(1, 100)
+    .optional()
+    .describe('Top cited domains per scan (default 10, 1–100)'),
 });
 
 const Rate = z.number().min(0).max(1).nullable();
@@ -41,16 +51,29 @@ export const ScanMetricsOut = z.object({
     notExtracted: z.int(),
     notSearched: z.int(),
   }),
-  mentionRate: Rate,
-  averagePosition: Position.describe('Rank among tracked businesses, 1 = named first'),
-  citationRate: Rate,
-  shareOfVoice: z.object({
-    totalMentions: z.int(),
-    brand: z.object({ answers: z.int(), share: Rate }),
-    competitors: z.array(
-      z.object({ competitorId: Id, name: z.string(), answers: z.int(), share: Rate }),
+  mentionRate: Rate.describe('Share of analysed answers that mention the brand'),
+  averagePosition: Position.describe(
+    "Average of the brand's position in the answers that mention it. Position = rank among the tracked brands (the brand and its competitors) mentioned in that answer, 1 = named first. Lower is better; untracked businesses are ignored.",
+  ),
+  citationRate: Rate.describe("Share of analysed answers citing one of the brand's own domains"),
+  shareOfVoice: z
+    .object({
+      sumOfAnswerCounts: z
+        .int()
+        .describe(
+          'Sum of the answers counts below (brand + every competitor): the denominator of each share. An answer naming two tracked brands counts once for each.',
+        ),
+      brand: z.object({
+        answers: z.int().describe('Analysed answers that mention the brand'),
+        share: Rate,
+      }),
+      competitors: z.array(
+        z.object({ competitorId: Id, name: z.string(), answers: z.int(), share: Rate }),
+      ),
+    })
+    .describe(
+      'Counts answers that mention each tracked brand, not raw mentions: a brand named five times in one answer counts once. share = answers / sumOfAnswerCounts.',
     ),
-  }),
   topCitedDomains: z.array(
     z.object({
       domain: z.string(),
@@ -81,12 +104,14 @@ export const ScanMetricsOut = z.object({
 
 export const MetricsOut = z.object({
   brandId: Id,
+  isMock: IsMock,
   scans: z.array(
     z.object({
       scanId: Id,
       seq: z.int(),
       status: z.enum(scanStatusEnum.enumValues),
       engines: z.array(EngineIdSchema),
+      isMock: IsMock,
       createdAt: Timestamp,
       finishedAt: Timestamp.nullable(),
       metrics: ScanMetricsOut,
@@ -119,14 +144,15 @@ export const CitedSourcesInput = z.strictObject({
     .describe('Only this domain (e.g. "competitor-one.example"), to list all its URLs'),
   limit: intInput(1, MAX_SOURCE_DOMAINS)
     .optional()
-    .describe(`How many domains (default 20, max ${MAX_SOURCE_DOMAINS})`),
+    .describe(`How many domains (default 20, 1–${MAX_SOURCE_DOMAINS})`),
   urlsPerDomain: intInput(1, MAX_URLS_PER_DOMAIN)
     .optional()
-    .describe(`URLs listed per domain (default 5, max ${MAX_URLS_PER_DOMAIN})`),
+    .describe(`URLs listed per domain (default 5, 1–${MAX_URLS_PER_DOMAIN})`),
 });
 
 export const CitedSourcesOut = z.object({
   brandId: Id,
+  isMock: IsMock,
   scan: z
     .object({
       scanId: Id,

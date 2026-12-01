@@ -4,6 +4,7 @@
  * on all three engines, extraction included, fits the default $15 cap.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEngineRegistry } from '../../src/engines/registry.js';
 import { createBrand } from '../../src/services/brands.js';
 import { addQuestions } from '../../src/services/questions.js';
 import { estimateScanCost, runScan } from '../../src/services/scans.js';
@@ -62,13 +63,49 @@ describe('estimate with real engine pricing', () => {
     expect(e.totalUsd).toBeGreaterThan(10);
     expect(e.totalUsd).toBeLessThanOrEqual(15);
     expect(e).toMatchObject({ withinCap: true, maxScanCostUsd: 15, questionCount: 50 });
+    // Real engines only: not mock data. The one engine not running is listed with its reason.
+    expect(e.isMock).toBe(false);
+    expect(e.enginesNotRunning).toEqual([
+      {
+        id: 'mock',
+        reason: 'not enabled on this server (ENGINES setting); the mock engine is for testing',
+      },
+    ]);
     expect(http.requests).toHaveLength(0);
   });
 
-  it('can be narrowed to one engine', async () => {
+  it('can be narrowed to one engine, and lists the others as not running', async () => {
     const e = await estimateScanCost(t.ctx, { brandId, engines: ['perplexity'] });
     expect(e.lines).toHaveLength(2);
     expect(e.lines[1]).toMatchObject({ kind: 'extraction', units: 50 });
+    expect(e.enginesNotRunning.map((x) => `${x.id}: ${x.reason}`)).toEqual([
+      'openai: available, but not requested for this scan',
+      'gemini: available, but not requested for this scan',
+      'mock: not enabled on this server (ENGINES setting); the mock engine is for testing',
+    ]);
+  });
+
+  it('lists engines without a key even when no engines were named', async () => {
+    const original = t.ctx.engines;
+    t.ctx.engines = createEngineRegistry({
+      env: { ...t.ctx.env, ENGINES: ['openai', 'perplexity'], OPENAI_API_KEY: undefined },
+      pricing: t.ctx.pricing,
+      httpDeps: http.deps,
+    });
+    try {
+      const e = await estimateScanCost(t.ctx, { brandId });
+      expect(e.engines).toEqual(['perplexity']);
+      expect(e.enginesNotRunning).toEqual([
+        { id: 'openai', reason: 'no API key set (OPENAI_API_KEY)' },
+        { id: 'gemini', reason: 'not enabled on this server (ENGINES setting)' },
+        {
+          id: 'mock',
+          reason: 'not enabled on this server (ENGINES setting); the mock engine is for testing',
+        },
+      ]);
+    } finally {
+      t.ctx.engines = original;
+    }
   });
 
   it('refuses before calling anything when the cap is lower', async () => {

@@ -4,6 +4,14 @@ What each metric means, how it is computed and where it falls short. The code is
 [`src/metrics/compute.ts`](../src/metrics/compute.ts) (maths) and
 [`src/services/metrics.ts`](../src/services/metrics.ts) (choosing scans and filters).
 
+## Read this first: mock data is labelled
+
+The `mock` engine makes up answers so the system can run without API keys. Its numbers are **not** real visibility
+data. Every scan, estimate, metrics and sources result that includes mock-engine answers has `isMock: true`, and its
+one-line MCP summary starts with `MOCK DATA:`. In metrics, a scan is mock when its engines, after the `engines`
+filter, include `mock`. A scan that mixed mock and real engines is labelled mock unless the filter leaves only real
+engines.
+
 ## Read this first: AI answers are not stable
 
 - **Answers vary between runs.** The same question to the same engine on the same day can name different
@@ -27,7 +35,7 @@ Every rate uses **analysed answers** as its denominator: answers that succeeded 
 - **Failed calls** (timeouts, provider errors) are excluded and counted in `answers.errored`, so an outage never
   looks like a drop in visibility. A scan with failures ends as `partial`.
 - **Calls skipped at the cost cap** are excluded and counted in `answers.skipped`. If a scan's actual spend reaches
-  `MAX_SCAN_COST_USD` part-way through (the estimate was too low), the remaining calls are not made. They are not
+  the server's per-scan cost limit (`MAX_SCAN_COST_USD`, set by the operator) part-way through (the estimate was too low), the remaining calls are not made. They are not
   errors: the scan ends `partial` with `stopReason: "cost_cap"`, and its status shows them in `progress.skipped`.
 - **Answers not extracted yet** are excluded and counted in `answers.notExtracted`.
 - When nothing could be analysed, rates are `null`, not 0.
@@ -37,16 +45,16 @@ metrics without new AI calls, and the old rows stay for comparison.
 
 ## The metrics
 
-| Metric                | Definition                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Mention rate**      | Share of analysed answers that mention the brand by name, alias or domain (0–1).                                                                                   |
-| **Average position**  | Mean of the brand's position in answers that mention it. Position is the brand's **rank among tracked businesses** (the brand plus its competitors); 1 = first.    |
-| **Share of voice**    | Brand-mentioning answers ÷ (brand-mentioning answers + each competitor's mentioning answers), with the same split for every competitor. Counts answers, not words. |
-| **Citation rate**     | Share of analysed answers that cite one of the brand's own domains as a source.                                                                                    |
-| **Top cited domains** | Domains the answers cite, with the number of answers citing each (once per answer), labelled `brand`, `competitor` or neither.                                     |
-| **Sentiment**         | Count of analysed answers by tone toward the brand: `positive`, `neutral`, `negative`, `not_mentioned`, and `not_scored`.                                          |
-| **By engine**         | Mention rate, average position and citation rate per engine.                                                                                                       |
-| **Change**            | Each metric minus its value in the previous finished scan.                                                                                                         |
+| Metric                | Definition                                                                                                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mention rate**      | Share of analysed answers that mention the brand by name, alias or domain (0–1).                                                                                                                                                                |
+| **Average position**  | Mean of the brand's position over the answers that mention it. Position = the brand's **rank among the tracked brands mentioned in that answer** (the brand and its competitors); 1 = named first. Lower is better.                             |
+| **Share of voice**    | Counts **answers that mention each tracked brand, not raw mentions**. Brand share = brand-mentioning answers ÷ `sumOfAnswerCounts` (brand-mentioning answers + each competitor's mentioning answers), with the same split for every competitor. |
+| **Citation rate**     | Share of analysed answers that cite one of the brand's own domains as a source.                                                                                                                                                                 |
+| **Top cited domains** | Domains the answers cite, with the number of answers citing each (once per answer), labelled `brand`, `competitor` or neither.                                                                                                                  |
+| **Sentiment**         | Count of analysed answers by tone toward the brand: `positive`, `neutral`, `negative`, `not_mentioned`, and `not_scored`.                                                                                                                       |
+| **By engine**         | Mention rate, average position and citation rate per engine.                                                                                                                                                                                    |
+| **Change**            | Each metric minus its value in the previous finished scan.                                                                                                                                                                                      |
 
 ### Mentioned and cited (deterministic)
 
@@ -69,8 +77,10 @@ metrics without new AI calls, and the old rows stay for comparison.
 
 ### Position
 
-Position is the rank **among tracked businesses only**: untracked businesses in the answer are ignored. If an answer
-names an untracked business, then a competitor, then the brand, the brand's position is 2.
+Position is the brand's rank **among the tracked brands mentioned in that answer** (the brand and its competitors),
+1 = named first. Untracked businesses in the answer are ignored. If an answer names an untracked business, then a
+competitor, then the brand, the brand's position is 2. Average position is the mean over the answers that mention the
+brand; answers that don't mention it are left out, not counted as last.
 
 - With an LLM extractor (`EXTRACTOR_PROVIDER=openai|gemini`), a small model orders the tracked businesses that
   detection found by how strongly the answer recommends them.
@@ -80,6 +90,22 @@ The definition is the same in both modes. `extractions.extractor_version` record
 
 **Limit:** position depends on which competitors are tracked. Adding a competitor can change positions from then on,
 so compare positions only across scans with the same competitor list.
+
+### Share of voice
+
+Share of voice counts **answers, not raw mentions**. Each tracked brand counts at most once per answer, however often
+it is named, so a long answer that repeats one name doesn't inflate it.
+
+- `shareOfVoice.brand.answers` and each competitor's `answers`: analysed answers that mention it.
+- `shareOfVoice.sumOfAnswerCounts`: the sum of those counts, brand plus every competitor. An answer that names the
+  brand and two competitors adds 3. (This field was called `totalMentions` before 2026-12-01; it was renamed because
+  it never counted raw mentions.)
+- Each `share` = its `answers` ÷ `sumOfAnswerCounts`. The shares add up to 1.
+
+Example: 10 answers; the brand is in 8, Competitor One in 6, Competitor Two in 6, Competitor Three in 5.
+`sumOfAnswerCounts` = 25 and the brand's share = 8 ÷ 25 = 32%, while its mention rate is 8 ÷ 10 = 80%.
+
+**Limit:** like position, it depends on which competitors are tracked.
 
 ### Sentiment
 
@@ -98,5 +124,5 @@ When they didn't, the change mixes a real shift with a different sample.
 ## Filters
 
 - **One scan:** `scanId`.
-- **Latest finished scans:** a `limit` (default 1), optionally within `from`/`to` (scan creation time).
+- **Latest finished scans:** a `limit` from 1 to 100 (default 1), optionally within `from`/`to` (scan creation time).
 - **Narrow the answers:** `engines` and `category`, in either mode.

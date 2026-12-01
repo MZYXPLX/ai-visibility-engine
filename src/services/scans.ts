@@ -53,8 +53,13 @@ export interface ScanEstimate {
   totalUsd: number;
   maxScanCostUsd: number;
   withinCap: boolean;
-  /** Configured engines that cannot be used, with the reason (e.g. no API key). */
-  unavailableEngines: { id: EngineId; reason: string }[];
+  /**
+   * Every known engine that will not run in this scan, with the reason: unavailable on this
+   * server (no API key, not enabled, unpriced model) or available but not requested.
+   */
+  enginesNotRunning: { id: EngineId; reason: string }[];
+  /** True when the mock engine is among the engines: its answers are made up (D65). */
+  isMock: boolean;
   /** How the numbers were made, for people checking them. */
   basis: string;
 }
@@ -99,7 +104,13 @@ async function resolveScan(ctx: AppContext, req: ScanRequest): Promise<ResolvedS
       totalUsd,
       maxScanCostUsd: ctx.env.MAX_SCAN_COST_USD,
       withinCap: totalUsd <= ctx.env.MAX_SCAN_COST_USD,
-      unavailableEngines: ctx.engines.unavailable,
+      enginesNotRunning: ctx.engines.catalog
+        .filter((e) => !engineIds.includes(e.id))
+        .map((e) => ({
+          id: e.id,
+          reason: e.reason ?? 'available, but not requested for this scan',
+        })),
+      isMock: engineIds.includes('mock'),
       basis: `Per-question token and search assumptions and prices from the pricing file (as of ${ctx.pricing.asOf}); actual cost depends on answer length and searches.`,
     },
   };
@@ -110,7 +121,7 @@ function resolveEngines(ctx: AppContext, requested: EngineId[] | undefined): Eng
   if (!requested || requested.length === 0) {
     if (available.length === 0) {
       throw new AppError('no_engines_available', 'No answer engine is available', {
-        unavailable: ctx.engines.unavailable,
+        unavailable: ctx.engines.catalog.map((e) => ({ id: e.id, reason: e.reason })),
       });
     }
     return [...available];
@@ -120,7 +131,7 @@ function resolveEngines(ctx: AppContext, requested: EngineId[] | undefined): Eng
   if (missing.length > 0) {
     const reasons = missing.map((id) => ({
       id,
-      reason: ctx.engines.unavailable.find((u) => u.id === id)?.reason ?? 'not listed in ENGINES',
+      reason: ctx.engines.catalog.find((e) => e.id === id)?.reason ?? 'unknown engine',
     }));
     throw new AppError(
       'no_engines_available',
@@ -170,6 +181,8 @@ export interface StartedScan {
   scanId: string;
   seq: number;
   status: 'queued';
+  /** True when the scan uses the mock engine (D65). */
+  isMock: boolean;
   estimate: ScanEstimate;
 }
 
@@ -185,7 +198,7 @@ export async function runScan(
   if (!estimate.withinCap) {
     throw new AppError(
       'cost_cap_exceeded',
-      `Estimated cost $${estimate.totalUsd.toFixed(2)} is above MAX_SCAN_COST_USD ($${estimate.maxScanCostUsd.toFixed(2)}). Ask fewer questions or engines, or raise the cap.`,
+      `Estimated cost $${estimate.totalUsd.toFixed(2)} is above the server's per-scan cost limit of $${estimate.maxScanCostUsd.toFixed(2)}, set by the operator. Ask fewer questions (questionIds) or engines (engines), or ask the operator to raise the limit.`,
       { estimate },
     );
   }
@@ -223,7 +236,7 @@ export async function runScan(
     { scanId: scan.id, brandId: scan.brandId, seq: scan.seq, estimateUsd: estimate.totalUsd },
     'scan queued',
   );
-  return { scanId: scan.id, seq: scan.seq, status: 'queued', estimate };
+  return { scanId: scan.id, seq: scan.seq, status: 'queued', isMock: estimate.isMock, estimate };
 }
 
 export interface ScanStatus {
@@ -232,6 +245,8 @@ export interface ScanStatus {
   seq: number;
   status: Scan['status'];
   engines: EngineId[];
+  /** True when the scan uses the mock engine: its answers are made up (D65). */
+  isMock: boolean;
   questionCount: number;
   /**
    * Why the scan stopped before asking every pair. 'cost_cap' = the actual spend reached
@@ -274,6 +289,7 @@ export async function getScanStatus(ctx: AppContext, scanId: string): Promise<Sc
     status: scan.status,
     stopReason: scan.stopReason,
     engines: scan.engines,
+    isMock: scan.engines.includes('mock'),
     questionCount: scan.questionCount,
     progress: {
       expectedAnswers: scan.questionCount * scan.engines.length,

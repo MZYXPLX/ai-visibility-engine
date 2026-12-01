@@ -105,7 +105,7 @@ describe('computeMetrics', () => {
   it('counts share of voice per answer, not per occurrence', () => {
     // brand in 3 answers, c1 in 3, c2 in 1 → 7 mentions
     expect(m.shareOfVoice).toEqual({
-      totalMentions: 7,
+      sumOfAnswerCounts: 7,
       brand: { answers: 3, share: 0.4286 },
       competitors: [
         { competitorId: 'c1', name: 'Competitor One', answers: 3, share: 0.4286 },
@@ -153,7 +153,7 @@ describe('computeMetrics', () => {
       mentionRate: null,
       averagePosition: null,
       citationRate: null,
-      shareOfVoice: { totalMentions: 0, brand: { answers: 0, share: null } },
+      shareOfVoice: { sumOfAnswerCounts: 0, brand: { answers: 0, share: null } },
     });
   });
 });

@@ -4,26 +4,26 @@ This document is for the Vivid Ads team and their agents taking over the AI Visi
 plainly what was verified during the build, what was **not**, how to run the first live test, what it costs to run,
 and where to look when something fails.
 
-> **Keep the status table current.** One check was still open when this was written (2026-12-01): a real agent
-> connected over MCP. Update its row when it is done.
+> **Keep the status table current.** As of 2026-12-01, everything that can be checked without provider API keys
+> has been checked. What remains is live: the provider calls and the LLM judge (the last two rows).
 
 ## Verification status
 
-| Check                                                                      | Status           | How                                                                                                                                                       |
-| -------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit tests: detection, URL normalisation, metrics maths, cost, config      | **Verified**     | `npm test` (Vitest)                                                                                                                                       |
-| Adapter tests against fixtures (OpenAI, Gemini, Perplexity, both judges)   | **Verified**     | Fixtures follow the providers' documented shapes; no network                                                                                              |
-| End-to-end with the `mock` engine: brand → questions → scan → metrics      | **Verified**     | Through REST (`test/e2e/rest.test.ts`) and MCP over HTTP and stdio                                                                                        |
-| Cost cap: refusal before a scan, and stop during a scan                    | **Verified**     | `test/e2e/estimate.test.ts`, `test/e2e/scans.test.ts`                                                                                                     |
-| Job queue: retries, crashed-job lease recovery, concurrent workers         | **Verified**     | `test/e2e/queue.test.ts`                                                                                                                                  |
-| Compiled server (`dist/`) over HTTP: REST, MCP, auth, logs free of secrets | **Verified**     | curl against `node dist/main.js` with the mock engine (steps 5–7)                                                                                         |
-| `npm run seed:example`, run twice (second run changes nothing)             | **Verified**     | CLI against PGlite, and `test/e2e/seed-example.test.ts`                                                                                                   |
-| `npm run lint`, `npm run typecheck`, `npm test`                            | **Verified**     | 20 test files, 141 tests, all passing on 2026-12-01                                                                                                       |
-| Fresh clone → `docker compose up` → health, seed, mock scan                | **Verified**     | 2026-12-01, Docker 29.10.1, Compose 5.8.1: both containers healthy, seed and a 10-answer mock scan, MCP lists 12 tools, 401 without the key. Steps below. |
-| e2e suite against the Docker Postgres (`TEST_DATABASE_URL`)                | **Verified**     | 2026-12-01: 20 files, 141 tests passing on the compose Postgres 17 (one temporary database per test app, D62).                                            |
-| A real agent (for example Claude Code) connected over MCP                  | **Not yet run**  | MCP is tested with the official SDK client, not yet with a real agent. Steps below.                                                                       |
-| **Live calls to OpenAI, Gemini and Perplexity**                            | **Not verified** | No API keys were available during the build. Run the smoke test below first.                                                                              |
-| **Live LLM judge (OpenAI `gpt-6-luna`, Gemini `gemini-3.1-flash-lite`)**   | **Not verified** | Same reason. The Gemini structured-output request is the least certain (D42).                                                                             |
+| Check                                                                      | Status           | How                                                                                                                                                                                     |
+| -------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests: detection, URL normalisation, metrics maths, cost, config      | **Verified**     | `npm test` (Vitest)                                                                                                                                                                     |
+| Adapter tests against fixtures (OpenAI, Gemini, Perplexity, both judges)   | **Verified**     | Fixtures follow the providers' documented shapes; no network                                                                                                                            |
+| End-to-end with the `mock` engine: brand → questions → scan → metrics      | **Verified**     | Through REST (`test/e2e/rest.test.ts`) and MCP over HTTP and stdio                                                                                                                      |
+| Cost cap: refusal before a scan, and stop during a scan                    | **Verified**     | `test/e2e/estimate.test.ts`, `test/e2e/scans.test.ts`                                                                                                                                   |
+| Job queue: retries, crashed-job lease recovery, concurrent workers         | **Verified**     | `test/e2e/queue.test.ts`                                                                                                                                                                |
+| Compiled server (`dist/`) over HTTP: REST, MCP, auth, logs free of secrets | **Verified**     | curl against `node dist/main.js` with the mock engine (steps 5–7)                                                                                                                       |
+| `npm run seed:example`, run twice (second run changes nothing)             | **Verified**     | CLI against PGlite, and `test/e2e/seed-example.test.ts`                                                                                                                                 |
+| `npm run lint`, `npm run typecheck`, `npm test`                            | **Verified**     | 20 test files, 145 tests, all passing on 2026-12-01                                                                                                                                     |
+| Fresh clone → `docker compose up` → health, seed, mock scan                | **Verified**     | 2026-12-01, Docker 29.10.1, Compose 5.8.1: both containers healthy, seed and a 10-answer mock scan, MCP lists its tools, 401 without the key. Steps below.                              |
+| e2e suite against the Docker Postgres (`TEST_DATABASE_URL`)                | **Verified**     | 2026-12-01: 20 files, 145 tests passing (re-run after D65–D71) on the compose Postgres 17 (one temporary database per test app, D62).                                                   |
+| A real agent (Claude Code) connected over MCP                              | **Verified**     | 2026-12-01: Claude Code, connected over Streamable HTTP with a project `.mcp.json`, ran the whole workflow on the mock engine with no errors. Its feedback led to D65–D71. Steps below. |
+| **Live calls to OpenAI, Gemini and Perplexity**                            | **Not verified** | No API keys were available during the build. Run the smoke test below first.                                                                                                            |
+| **Live LLM judge (OpenAI `gpt-6-luna`, Gemini `gemini-3.1-flash-lite`)**   | **Not verified** | Same reason. The Gemini structured-output request is the least certain (D42).                                                                                                           |
 
 What "verified against fixtures" means: each adapter builds the request the provider's docs describe and parses the
 response shape the docs describe. It does **not** prove that the live API returns that shape, accepts that request,
@@ -188,7 +188,7 @@ claude mcp add --transport http ai-visibility http://localhost:3000/mcp --header
 ```
 
 Then ask it to follow the workflow in [agents.md](agents.md): "List the brands, estimate a scan for Vivid Ads, run
-it, wait for it to finish and summarise the metrics." Check that it finds the 12 tools, that results start with a
+it, wait for it to finish and summarise the metrics." Check that it finds the 13 tools, that results start with a
 one-line summary, and that a wrong argument comes back as a readable tool error. The stdio variant is in the
 [README](../README.md#connect-an-agent-over-mcp).
 
@@ -248,6 +248,11 @@ Keys are redacted.
 - One answer per question per engine per scan; repeated samples are a "later" feature.
 - Auth is one shared API key. Put the server behind HTTPS (a reverse proxy) before exposing it beyond a private
   network.
+- The compose database password defaults to `visibility`, which is fine for a database published only on
+  127.0.0.1. On a server, set `POSTGRES_PASSWORD` (and ideally `POSTGRES_USER`) in `.env` before the first
+  `docker compose up`; Postgres only reads them when it creates the data volume.
+- The mock engine's results are labelled `isMock: true` and `MOCK DATA:` (D65). Remove `mock` from `ENGINES` on
+  the production server so it can't be used by mistake.
 
 ## Where to go next
 

@@ -162,6 +162,16 @@ describe('metrics service', () => {
     });
   });
 
+  it('labels results that include mock-engine answers (D65)', async () => {
+    // Scan #2 ran on mock and openai: mock unless the filter leaves only openai answers.
+    const all = await getMetrics(t.ctx.db, { brandId });
+    expect(all.isMock).toBe(true);
+    expect(all.scans[0]).toMatchObject({ seq: 2, isMock: true });
+    const openaiOnly = await getMetrics(t.ctx.db, { brandId, engines: ['openai'] });
+    expect(openaiOnly.isMock).toBe(false);
+    expect(openaiOnly.scans[0]!.isMock).toBe(false);
+  });
+
   it('lists finished scans in a date range, newest first, and skips running scans', async () => {
     const result = await getMetrics(t.ctx.db, {
       brandId,

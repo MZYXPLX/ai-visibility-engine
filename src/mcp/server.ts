@@ -22,8 +22,8 @@ export const MCP_SERVER_VERSION = '0.1.0';
 
 /** Sent to the agent when it connects: the workflow in a few lines. */
 export const MCP_INSTRUCTIONS = `Measures how visible a brand is in AI answer engines (ChatGPT, Gemini, Perplexity).
-Workflow: list_brands (or create_brand with its competitors) → add_questions (buyer questions, with the location in the wording) → estimate_scan_cost → run_scan (returns a scanId at once) → get_scan_status every few seconds until completed, partial or failed → get_metrics and get_cited_sources.
-Each result starts with a one-line summary, followed by the full result as JSON. Rates are 0–1. Scans cost real money on real engines; run_scan refuses scans above the configured cost cap.`;
+Workflow: list_engines (which engines this server can use) → list_brands (or create_brand with its competitors) → add_questions (buyer questions, with the location in the wording) → estimate_scan_cost → run_scan (returns a scanId at once) → get_scan_status every few seconds until completed, partial or failed → get_metrics and get_cited_sources.
+Each result starts with a one-line summary, followed by the full result as JSON. Rates are 0–1. Scans cost real money on real engines; run_scan refuses scans above the server's per-scan cost limit, set by the operator. Results with isMock: true (summaries start with "MOCK DATA:") come from the mock engine and are made up: never present them as real visibility data.`;
 
 export function createMcpServer(ctx: AppContext): McpServer {
   const server = new McpServer(

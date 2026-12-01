@@ -6,3 +6,7 @@ data/
 .env.*
 !.env.example
 *.log
+
+# Local AI coding-agent files (build instructions, settings); not part of the delivered repo.
+CLAUDE.md
+.claude/
