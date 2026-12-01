@@ -4,26 +4,26 @@ This document is for the Vivid Ads team and their agents taking over the AI Visi
 plainly what was verified during the build, what was **not**, how to run the first live test, what it costs to run,
 and where to look when something fails.
 
-> **Keep the status table current.** Two checks were still open when this was written (2026-12-01): the
-> fresh-clone `docker compose up` check and a real agent connected over MCP. Update their rows when they are done.
+> **Keep the status table current.** One check was still open when this was written (2026-12-01): a real agent
+> connected over MCP. Update its row when it is done.
 
 ## Verification status
 
-| Check                                                                      | Status           | How                                                                                 |
-| -------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
-| Unit tests: detection, URL normalisation, metrics maths, cost, config      | **Verified**     | `npm test` (Vitest)                                                                 |
-| Adapter tests against fixtures (OpenAI, Gemini, Perplexity, both judges)   | **Verified**     | Fixtures follow the providers' documented shapes; no network                        |
-| End-to-end with the `mock` engine: brand → questions → scan → metrics      | **Verified**     | Through REST (`test/e2e/rest.test.ts`) and MCP over HTTP and stdio                  |
-| Cost cap: refusal before a scan, and stop during a scan                    | **Verified**     | `test/e2e/estimate.test.ts`, `test/e2e/scans.test.ts`                               |
-| Job queue: retries, crashed-job lease recovery, concurrent workers         | **Verified**     | `test/e2e/queue.test.ts`                                                            |
-| Compiled server (`dist/`) over HTTP: REST, MCP, auth, logs free of secrets | **Verified**     | curl against `node dist/main.js` with the mock engine (steps 5–7)                   |
-| `npm run seed:example`, run twice (second run changes nothing)             | **Verified**     | CLI against PGlite, and `test/e2e/seed-example.test.ts`                             |
-| `npm run lint`, `npm run typecheck`, `npm test`                            | **Verified**     | 20 test files, 141 tests, all passing on 2026-12-01                                 |
-| Fresh clone → `docker compose up` → health, seed, mock scan                | **Not yet run**  | Docker was not installed on the build machine. Steps below.                         |
-| e2e suite against the Docker Postgres (`TEST_DATABASE_URL`)                | **Not yet run**  | All tests so far ran on PGlite (real Postgres in WebAssembly, D1). Steps below.     |
-| A real agent (for example Claude Code) connected over MCP                  | **Not yet run**  | MCP is tested with the official SDK client, not yet with a real agent. Steps below. |
-| **Live calls to OpenAI, Gemini and Perplexity**                            | **Not verified** | No API keys were available during the build. Run the smoke test below first.        |
-| **Live LLM judge (OpenAI `gpt-6-luna`, Gemini `gemini-3.1-flash-lite`)**   | **Not verified** | Same reason. The Gemini structured-output request is the least certain (D42).       |
+| Check                                                                      | Status           | How                                                                                                                                                       |
+| -------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests: detection, URL normalisation, metrics maths, cost, config      | **Verified**     | `npm test` (Vitest)                                                                                                                                       |
+| Adapter tests against fixtures (OpenAI, Gemini, Perplexity, both judges)   | **Verified**     | Fixtures follow the providers' documented shapes; no network                                                                                              |
+| End-to-end with the `mock` engine: brand → questions → scan → metrics      | **Verified**     | Through REST (`test/e2e/rest.test.ts`) and MCP over HTTP and stdio                                                                                        |
+| Cost cap: refusal before a scan, and stop during a scan                    | **Verified**     | `test/e2e/estimate.test.ts`, `test/e2e/scans.test.ts`                                                                                                     |
+| Job queue: retries, crashed-job lease recovery, concurrent workers         | **Verified**     | `test/e2e/queue.test.ts`                                                                                                                                  |
+| Compiled server (`dist/`) over HTTP: REST, MCP, auth, logs free of secrets | **Verified**     | curl against `node dist/main.js` with the mock engine (steps 5–7)                                                                                         |
+| `npm run seed:example`, run twice (second run changes nothing)             | **Verified**     | CLI against PGlite, and `test/e2e/seed-example.test.ts`                                                                                                   |
+| `npm run lint`, `npm run typecheck`, `npm test`                            | **Verified**     | 20 test files, 141 tests, all passing on 2026-12-01                                                                                                       |
+| Fresh clone → `docker compose up` → health, seed, mock scan                | **Verified**     | 2026-12-01, Docker 29.10.1, Compose 5.8.1: both containers healthy, seed and a 10-answer mock scan, MCP lists 12 tools, 401 without the key. Steps below. |
+| e2e suite against the Docker Postgres (`TEST_DATABASE_URL`)                | **Verified**     | 2026-12-01: 20 files, 141 tests passing on the compose Postgres 17 (one temporary database per test app, D62).                                            |
+| A real agent (for example Claude Code) connected over MCP                  | **Not yet run**  | MCP is tested with the official SDK client, not yet with a real agent. Steps below.                                                                       |
+| **Live calls to OpenAI, Gemini and Perplexity**                            | **Not verified** | No API keys were available during the build. Run the smoke test below first.                                                                              |
+| **Live LLM judge (OpenAI `gpt-6-luna`, Gemini `gemini-3.1-flash-lite`)**   | **Not verified** | Same reason. The Gemini structured-output request is the least certain (D42).                                                                             |
 
 What "verified against fixtures" means: each adapter builds the request the provider's docs describe and parses the
 response shape the docs describe. It does **not** prove that the live API returns that shape, accepts that request,
@@ -112,10 +112,10 @@ Run these on a machine with Node 22+ (or inside the Docker container, see the en
 **Inside Docker:** `docker compose exec app node dist/cli/smoke.js` runs the same smoke test with the container's
 configuration.
 
-## Docker check (still to do)
+## Docker check
 
-Docker Desktop was not installed on the build machine, so this was prepared but not run. On Windows (PowerShell),
-from an empty folder:
+This was run on 2026-12-01 with every step passing, and can be repeated after any change. On Windows
+(PowerShell), from an empty folder:
 
 ```powershell
 git clone "C:\Claude Shenanigans\ai-visibility-engine" ave-fresh
@@ -128,6 +128,10 @@ Create `.env` with a random API key and the mock engine (written without a byte-
 $lines = (Get-Content .env.example) -replace '^API_KEY=$', "API_KEY=$([guid]::NewGuid().ToString('N'))" -replace '^ENGINES=.*', 'ENGINES=mock' -replace '^EXTRACTOR_PROVIDER=.*', 'EXTRACTOR_PROVIDER=mock'
 [IO.File]::WriteAllLines("$PWD\.env", $lines)
 ```
+
+**If port 5432 or 3000 is already taken** (for example by a local PostgreSQL service), choose other host ports by
+adding them to `.env` (for example `POSTGRES_PORT=55432`, `APP_PORT=3001`) and use those ports in the commands
+below. The build machine has a PostgreSQL 13 service on 5432, so the check ran with `POSTGRES_PORT=55432`.
 
 ```powershell
 docker compose up --build -d
@@ -150,14 +154,17 @@ docker compose exec app node dist/cli/seed-example.js
 Run a mock scan through REST and read the metrics:
 
 ```powershell
-$key = (Select-String -Path .env -Pattern '^API_KEY=(.+)$').Matches[0].Groups[1].Value; $h = @{ Authorization = "Bearer $key" }; $brand = (Invoke-RestMethod localhost:3000/v1/brands -Headers $h).brands[0]; $scan = Invoke-RestMethod localhost:3000/v1/scans -Method Post -Headers $h -ContentType 'application/json' -Body (@{ brandId = $brand.id } | ConvertTo-Json); Start-Sleep 5; Invoke-RestMethod "localhost:3000/v1/scans/$($scan.scanId)" -Headers $h; Invoke-RestMethod "localhost:3000/v1/brands/$($brand.id)/metrics" -Headers $h | ConvertTo-Json -Depth 10
+$key = (Select-String -Path .env -Pattern '^API_KEY=(.+)$').Matches[0].Groups[1].Value; $h = @{ Authorization = "Bearer $key" }; $brand = (Invoke-RestMethod http://localhost:3000/v1/brands -Headers $h).brands[0]; $scan = Invoke-RestMethod http://localhost:3000/v1/scans -Method Post -Headers $h -ContentType 'application/json' -Body (@{ brandId = $brand.id } | ConvertTo-Json); Start-Sleep 5; Invoke-RestMethod "http://localhost:3000/v1/scans/$($scan.scanId)" -Headers $h; Invoke-RestMethod "http://localhost:3000/v1/brands/$($brand.id)/metrics" -Headers $h | ConvertTo-Json -Depth 10
 ```
+
+(Windows PowerShell 5.1 needs the `http://` prefix on every URL, unlike curl.)
 
 Expected: the scan's `status` is `completed` with `answered: 10`, and the metrics show a mention rate, share of voice
 and top cited domains.
 
 Then run the whole test suite against the compose Postgres (from a folder with `npm ci` done, for example the
-original repository). Each test app creates and drops its own temporary database there (D62):
+original repository). Each test app creates and drops its own temporary database there (D62). Use your
+`POSTGRES_PORT` if you changed it:
 
 ```powershell
 $env:TEST_DATABASE_URL = 'postgres://visibility:visibility@127.0.0.1:5432/visibility'; npm test; Remove-Item Env:TEST_DATABASE_URL
@@ -172,7 +179,7 @@ docker compose down -v
 On Linux the same steps are `cp .env.example .env` (then edit it), `docker compose up --build -d`,
 `curl -s localhost:3000/health`, and `TEST_DATABASE_URL=postgres://visibility:visibility@127.0.0.1:5432/visibility npm test`.
 
-## Real agent over MCP (still to do)
+## Real agent over MCP
 
 With the server running on the mock engine (`npm run dev` or `docker compose up`), connect Claude Code:
 

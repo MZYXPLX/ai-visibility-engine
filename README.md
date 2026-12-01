@@ -153,8 +153,8 @@ The same in PowerShell:
 
 ```powershell
 $h = @{ Authorization = "Bearer $env:API_KEY" }
-$brand = Invoke-RestMethod localhost:3000/v1/brands -Method Post -Headers $h -ContentType 'application/json' -Body '{"name":"Vivid Ads","domains":["vividads.com.au"]}'
-Invoke-RestMethod "localhost:3000/v1/brands/$($brand.brand.id)/metrics" -Headers $h | ConvertTo-Json -Depth 10
+$brand = Invoke-RestMethod http://localhost:3000/v1/brands -Method Post -Headers $h -ContentType 'application/json' -Body '{"name":"Vivid Ads","domains":["vividads.com.au"]}'
+Invoke-RestMethod "http://localhost:3000/v1/brands/$($brand.brand.id)/metrics" -Headers $h | ConvertTo-Json -Depth 10
 ```
 
 Errors always look like `{ "error": { "code", "message", "details"? } }`; the codes are listed in

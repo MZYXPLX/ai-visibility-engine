@@ -817,7 +817,8 @@ undefined`) and a plain JSON response (`enableJsonResponse`). Any replica can an
   so the D11 run against the Docker Postgres would fail for reasons unrelated to Postgres. A database per test app
   keeps the suite identical on both drivers.
 - **Needs:** a user allowed to create databases. The compose user is the Postgres superuser.
-- **Not yet run** against a real Postgres: Docker was not installed on the build machine (D63).
+- **Checked** against the compose Postgres 17 on 2026-12-01 (D64): 141 tests pass, and no temporary databases are
+  left behind.
 - **Alternatives:** run files one at a time and truncate between them (slower, and still order-dependent); a
   schema per test (Drizzle's migrations and queries assume `public`).
 
@@ -834,3 +835,19 @@ undefined`) and a plain JSON response (`enableJsonResponse`). Any replica can an
   Gemini $3.075, Perplexity $0.50, extraction $0.06). D48's "about $12.46" rounded Gemini up to $0.062 per question.
   The handover states about $12.44.
 - **Small fix:** the `estimate_scan_cost` summary said "1 engines"; it now uses singular and plural correctly.
+
+## D64. Docker check results (2026-12-01)
+
+- **Ran:** a fresh clone of commit `9e79db7`, Docker 29.10.1, Compose 5.8.1, `.env` with `ENGINES=mock` and
+  `EXTRACTOR_PROVIDER=mock`. `docker compose up --build -d` built the image, and both containers became healthy.
+  `/health` returned ok, `docker compose exec app node dist/cli/seed-example.js` seeded the example, a REST mock scan
+  completed (10/10 answers) with metrics, MCP over HTTP listed 12 tools, and `/mcp` and `/docs` returned 401 without
+  the key (docs are off in production, D37). The full suite (20 files, 141 tests) passed with `TEST_DATABASE_URL`
+  pointing at the compose Postgres 17. A check test confirmed the `postgres` driver was used, and no `ave_test_*`
+  databases were left over. Then `docker compose down -v`.
+- **Port clash:** the build machine runs a PostgreSQL 13 Windows service on 5432, so the compose database was
+  published on 55432 with the existing `POSTGRES_PORT` setting. No code change was needed. `docs/handover.md` now
+  says how to choose other ports.
+- **Doc fix:** the handover's and README's PowerShell `Invoke-RestMethod` examples used `localhost:3000/…` without
+  a scheme, which Windows PowerShell 5.1 rejects ("The URI prefix is not recognized"). They now use `http://`. The
+  documented PowerShell command that writes `.env` was also checked: no byte-order mark, and compose reads it.
